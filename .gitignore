@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+._*
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build / Distribution & Archives
+dist/
+build/
+*.zip
+
+# Environment & Secrets
+.env
+.env.*
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo

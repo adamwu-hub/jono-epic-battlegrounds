@@ -1,0 +1,657 @@
+const PROFILE_KEY = "eb_player_profile_v1";
+const ACCOUNTS_KEY = "eb_accounts_v1";
+
+function loadAccounts() {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAccounts(accounts) {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {}
+}
+
+async function hashPassword(password, salt) {
+  const input = `${salt}:${password}`;
+  if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+let profile = { username: "", nickname: "" };
+try {
+  const raw = localStorage.getItem(PROFILE_KEY);
+  if (raw) profile = { ...profile, ...JSON.parse(raw) };
+} catch {
+  // ignore
+}
+
+let isHostingParty = false;
+let partyMembers = []; // real invited players (max 14 + host = 15)
+let joinedRoom = null; // { roomId, hostId, hostName, hostPreview, members, launchedGame }
+let hostPreviewText = "Browsing Game Menu";
+let lobbyInitialized = false;
+let onLaunchCallback = null;
+const livePeers = new Map();
+const selfId = "p_" + Math.random().toString(36).slice(2, 9);
+let channel = null;
+
+try {
+  if (typeof BroadcastChannel !== "undefined") {
+    channel = new BroadcastChannel("eb_online_presence");
+  }
+} catch {
+  // ignore
+}
+
+export function getPlayerProfile() {
+  return {
+    id: selfId,
+    username: profile.username || "Player",
+    nickname: profile.nickname || profile.username || "Player",
+    isHostingParty,
+  };
+}
+
+export function getPartyMembers() {
+  return isHostingParty ? [...partyMembers] : [];
+}
+
+export function getRoomContext() {
+  if (isHostingParty && partyMembers.length > 0) {
+    return { roomId: selfId, isHost: true, myId: selfId, members: partyMembers };
+  }
+  if (joinedRoom) {
+    return { roomId: joinedRoom.roomId, isHost: false, myId: selfId, members: [] };
+  }
+  return null;
+}
+
+export function notifyPartyLaunch(gameId) {
+  if (!isHostingParty || partyMembers.length === 0) return;
+  const payload = {
+    type: "launch",
+    roomId: selfId,
+    hostId: selfId,
+    game: gameId,
+  };
+  fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+  if (channel) channel.postMessage(payload);
+}
+
+export function initLobby(onPartyGameLaunch) {
+  onLaunchCallback = onPartyGameLaunch || null;
+  if (lobbyInitialized) return;
+  lobbyInitialized = true;
+  const gateModal = document.getElementById("profile-gate-modal");
+  const authTabLogin = document.getElementById("auth-tab-login");
+  const authTabSignup = document.getElementById("auth-tab-signup");
+  const usernameInput = document.getElementById("profile-username");
+  const nicknameWrap = document.getElementById("profile-nickname-wrap");
+  const nicknameInput = document.getElementById("profile-nickname");
+  const passwordInput = document.getElementById("profile-password");
+  const errorEl = document.getElementById("profile-error");
+  const singleBtn = document.getElementById("btn-singleplayer");
+  const hostBtn = document.getElementById("btn-host-party");
+
+  const partyModal = document.getElementById("party-lobby-modal");
+  const partyCloseBtn = document.getElementById("party-close-btn");
+  const partyCountEl = document.getElementById("party-count");
+  const partyRosterEl = document.getElementById("party-roster-list");
+  const partyOnlineEl = document.getElementById("party-online-list");
+  const partyBackGateBtn = document.getElementById("party-back-gate-btn");
+  const partyLaunchBtn = document.getElementById("party-launch-btn");
+
+  const startScreen = document.getElementById("start-screen");
+  const startBannerEl = document.getElementById("start-profile-banner");
+  const startOpenPartyBtn = document.getElementById("start-open-party-btn");
+
+  const globalChatToggle = document.getElementById("global-chat-toggle");
+  const globalChatPanel = document.getElementById("global-chat-panel");
+  const globalChatList = document.getElementById("global-chat-list");
+  const globalChatInput = document.getElementById("global-chat-input");
+  const globalChatSend = document.getElementById("global-chat-send");
+  const globalMessages = [];
+  const seenChatIds = new Set();
+
+  function renderGlobalChat() {
+    if (!globalChatList) return;
+    globalChatList.innerHTML = "";
+    if (globalMessages.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "color:#6e7681;font-style:italic;";
+      empty.textContent = "No messages yet. Chat with anyone online!";
+      globalChatList.appendChild(empty);
+      return;
+    }
+    for (const m of globalMessages) {
+      const row = document.createElement("div");
+      row.style.cssText = "word-break:break-word;line-height:1.3;";
+      const nick = m.nickname && m.nickname !== m.sender ? ` (${m.nickname})` : "";
+      const strong = document.createElement("strong");
+      strong.style.color = "#58a6ff";
+      strong.textContent = `${m.sender}${nick}: `;
+      const span = document.createElement("span");
+      span.style.color = "#e6edf3";
+      span.textContent = m.text;
+      row.append(strong, span);
+      globalChatList.appendChild(row);
+    }
+    globalChatList.scrollTop = globalChatList.scrollHeight;
+  }
+
+  function pushGlobalChatMsg(m) {
+    if (!m || !m.id || seenChatIds.has(m.id)) return;
+    seenChatIds.add(m.id);
+    globalMessages.push(m);
+    if (globalMessages.length > 60) globalMessages.shift();
+    renderGlobalChat();
+  }
+
+  function sendGlobalChat() {
+    if (!globalChatInput) return;
+    const text = globalChatInput.value.trim();
+    if (!text) return;
+    globalChatInput.value = "";
+    const sender = profile.username || "Player";
+    const nickname = profile.nickname || sender;
+    const msgObj = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, sender, nickname, text, ts: Date.now() };
+    pushGlobalChatMsg(msgObj);
+    if (channel) channel.postMessage({ type: "global_chat", id: selfId, msg: msgObj });
+    fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sender, nickname, text }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.messages)) d.messages.forEach(pushGlobalChatMsg);
+      })
+      .catch(() => {});
+  }
+
+  if (globalChatToggle && globalChatPanel) {
+    globalChatToggle.onclick = () => globalChatPanel.classList.toggle("hidden");
+  }
+  if (globalChatSend) globalChatSend.onclick = sendGlobalChat;
+  if (globalChatInput) {
+    globalChatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sendGlobalChat();
+      }
+    });
+  }
+  renderGlobalChat();
+
+  let authMode = "login";
+  function setAuthMode(mode) {
+    authMode = mode;
+    if (authTabLogin) authTabLogin.classList.toggle("active", mode === "login");
+    if (authTabSignup) authTabSignup.classList.toggle("active", mode === "signup");
+    if (nicknameWrap) nicknameWrap.classList.toggle("hidden", mode === "login");
+    if (errorEl) errorEl.classList.add("hidden");
+  }
+  if (authTabLogin) authTabLogin.onclick = () => setAuthMode("login");
+  if (authTabSignup) authTabSignup.onclick = () => setAuthMode("signup");
+  // Default to Create Account if no accounts exist yet
+  if (Object.keys(loadAccounts()).length === 0) setAuthMode("signup");
+
+  if (profile.username) usernameInput.value = profile.username;
+  if (profile.nickname) nicknameInput.value = profile.nickname;
+
+  function showAuthError(msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.remove("hidden");
+  }
+
+  async function saveProfileFromInputs() {
+    const u = usernameInput.value.trim();
+    const pw = passwordInput ? passwordInput.value : "";
+    if (!u) {
+      showAuthError("Please enter a Username!");
+      return false;
+    }
+    if (pw.length < 4) {
+      showAuthError("Password must be at least 4 characters!");
+      return false;
+    }
+
+    const accounts = loadAccounts();
+    const key = u.toLowerCase();
+    const passHash = await hashPassword(pw, key);
+
+    if (authMode === "signup") {
+      if (accounts[key]) {
+        showAuthError("That username is already taken! Switch to Log In.");
+        return false;
+      }
+      const n = nicknameInput.value.trim() || u;
+      accounts[key] = { username: u, nickname: n, passHash };
+      saveAccounts(accounts);
+      profile = { username: u, nickname: n };
+    } else {
+      const acct = accounts[key];
+      if (!acct) {
+        showAuthError("Account not found! Switch to Create Account.");
+        return false;
+      }
+      if (acct.passHash !== passHash) {
+        showAuthError("Incorrect password! Please try again.");
+        return false;
+      }
+      profile = { username: acct.username, nickname: acct.nickname || acct.username };
+    }
+
+    errorEl.classList.add("hidden");
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    localStorage.setItem("eb_ek_username_v1", profile.username);
+    sendHeartbeat();
+    return true;
+  }
+
+  function updateStartBanner() {
+    const nickPart = profile.nickname ? ` (NickName: ${profile.nickname})` : "";
+    const modePart = isHostingParty
+      ? `Party Host (${1 + partyMembers.length} / 15 Real Players)`
+      : "Singleplayer";
+    startBannerEl.textContent = `Playing as ${profile.username}${nickPart} • ${modePart}`;
+  }
+
+  function getOrCreateGuestModal() {
+    let gm = document.getElementById("guest-party-modal");
+    if (!gm) {
+      gm = document.createElement("div");
+      gm.id = "guest-party-modal";
+      gm.className = "overlay hidden";
+      gm.style.zIndex = "36";
+      gm.innerHTML = `
+        <div class="panel" style="max-width:520px;text-align:left;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h2 id="gp-title" style="color:#58a6ff;margin:0;font-size:20px;">👑 IN PARTY</h2>
+            <span style="font-size:11px;color:#56d364;font-weight:800;">● CONNECTED</span>
+          </div>
+          <div style="background:rgba(88,166,255,0.1);border:1px solid #58a6ff;border-radius:10px;padding:12px;margin-bottom:12px;">
+            <div style="font-size:11px;color:#79c0ff;font-weight:700;margin-bottom:4px;">HOST'S SCREEN / NEXT GAME</div>
+            <div id="gp-host-screen" style="font-size:15px;font-weight:800;color:#f2cc60;">Browsing Game Menu...</div>
+            <div style="font-size:11px;color:#c9d1d9;margin-top:4px;">When the host starts a game, your screen will automatically launch into it!</div>
+          </div>
+          <div style="font-size:12px;color:#56d364;font-weight:700;margin-bottom:6px;">PARTY MEMBERS</div>
+          <div id="gp-members" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;margin-bottom:14px;"></div>
+          <button id="gp-leave-btn" class="secondary-btn" style="margin:0;width:100%;background:#da3633;color:#fff;">LEAVE PARTY</button>
+        </div>
+      `;
+      document.body.appendChild(gm);
+      gm.querySelector("#gp-leave-btn").onclick = () => {
+        joinedRoom = null;
+        gm.classList.add("hidden");
+        updateStartBanner();
+      };
+    }
+    return gm;
+  }
+
+  function renderGuestPartyModal() {
+    if (!joinedRoom) return;
+    const gm = getOrCreateGuestModal();
+    gm.classList.remove("hidden");
+    gm.querySelector("#gp-title").textContent = `👑 IN ${joinedRoom.hostName.toUpperCase()}'S PARTY`;
+    gm.querySelector("#gp-host-screen").textContent = joinedRoom.hostPreview || "Browsing Game Menu...";
+    const list = gm.querySelector("#gp-members");
+    const mems = joinedRoom.members && joinedRoom.members.length > 0 ? joinedRoom.members : [{ username: joinedRoom.hostName, nickname: "Host" }, { username: profile.username, nickname: profile.nickname }];
+    list.innerHTML = mems
+      .map((m) => `<div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:6px 10px;font-size:12px;"><strong>${m.username}</strong> <span style="color:#8b949e;">(${m.nickname || m.username})</span></div>`)
+      .join("");
+  }
+
+  if (startScreen) {
+    startScreen.querySelectorAll("button.primary-btn").forEach((btn) => {
+      btn.addEventListener("mouseenter", () => {
+        if (isHostingParty) hostPreviewText = `Viewing: ${btn.textContent.trim()}`;
+      });
+    });
+  }
+
+  function sendHeartbeat() {
+    if (!profile.username) return;
+    const gameLabel = isHostingParty ? `Hosting: ${hostPreviewText}` : joinedRoom ? `In ${joinedRoom.hostName}'s Party` : "Online";
+    if (channel) {
+      channel.postMessage({
+        type: "presence",
+        id: selfId,
+        username: profile.username,
+        nickname: profile.nickname || profile.username,
+        game: gameLabel,
+      });
+      if (isHostingParty && partyMembers.length > 0) {
+        channel.postMessage({
+          type: "host_state",
+          roomId: selfId,
+          hostPreview: hostPreviewText,
+          members: [{ id: selfId, username: profile.username, nickname: profile.nickname }, ...partyMembers],
+        });
+      }
+    }
+    fetch("/api/lobby", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "heartbeat",
+        id: selfId,
+        username: profile.username,
+        nickname: profile.nickname || profile.username,
+        game: gameLabel,
+      }),
+    }).catch(() => {});
+    if (isHostingParty && partyMembers.length > 0) {
+      fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "state",
+          hostId: selfId,
+          state: {
+            hostPreview: hostPreviewText,
+            members: [{ id: selfId, username: profile.username, nickname: profile.nickname }, ...partyMembers],
+          },
+        }),
+      }).catch(() => {});
+    }
+  }
+
+  async function pollLobby() {
+    if (!profile.username) return;
+    try {
+      const res = await fetch(`/api/lobby?id=${encodeURIComponent(selfId)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const now = Date.now();
+        for (const p of data.players || []) {
+          if (p.id !== selfId) {
+            livePeers.set(p.id, { ...p, seenAt: now });
+          }
+        }
+        // Prune stale peers (> 12s)
+        for (const [id, p] of livePeers.entries()) {
+          if (now - (p.seenAt || 0) > 12000) livePeers.delete(id);
+        }
+        if (data.invites && data.invites.length > 0) {
+          const inv = data.invites[0];
+          handleIncomingInvite(inv.fromId, inv.fromUsername, inv.fromNickname);
+        }
+        if (Array.isArray(data.acceptedMembers)) {
+          let added = false;
+          for (const m of data.acceptedMembers) {
+            if (m && m.id && !partyMembers.some((x) => x.id === m.id) && 1 + partyMembers.length < 15) {
+              partyMembers.push(m);
+              added = true;
+            }
+          }
+          if (added) updateStartBanner();
+        }
+      }
+      if (joinedRoom && !isHostingParty) {
+        const rRes = await fetch(`/api/room?roomId=${encodeURIComponent(joinedRoom.roomId)}`);
+        if (rRes.ok) {
+          const rData = await rRes.json();
+          if (rData.room?.state) {
+            joinedRoom.hostPreview = rData.room.state.hostPreview || joinedRoom.hostPreview;
+            joinedRoom.members = rData.room.state.members || joinedRoom.members;
+            renderGuestPartyModal();
+          }
+          if (rData.room && rData.room.game && joinedRoom.launchedGame !== rData.room.game) {
+            joinedRoom.launchedGame = rData.room.game;
+            const gm = document.getElementById("guest-party-modal");
+            if (gm) gm.classList.add("hidden");
+            if (onLaunchCallback) onLaunchCallback(rData.room.game);
+          }
+        }
+      }
+      const cRes = await fetch("/api/chat");
+      if (cRes.ok) {
+        const cData = await cRes.json();
+        if (Array.isArray(cData.messages)) cData.messages.forEach(pushGlobalChatMsg);
+      }
+    } catch {
+      // Offline/static fallback uses BroadcastChannel only
+    }
+    if (!partyModal.classList.contains("hidden")) renderPartyModal();
+  }
+
+  let activeInviteKey = null;
+  function handleIncomingInvite(fromId, fromUsername, fromNickname) {
+    const key = `${fromId}_${fromUsername}`;
+    if (activeInviteKey === key || (joinedRoom && joinedRoom.hostId === fromId)) return;
+    activeInviteKey = key;
+
+    let invModal = document.getElementById("incoming-invite-modal");
+    if (!invModal) {
+      invModal = document.createElement("div");
+      invModal.id = "incoming-invite-modal";
+      invModal.className = "overlay";
+      invModal.style.zIndex = "50";
+      invModal.innerHTML = `
+        <div class="panel" style="max-width:400px;border:2px solid #58a6ff;">
+          <h2 style="color:#58a6ff;margin-bottom:6px;">📩 PARTY INVITE!</h2>
+          <p id="inv-modal-text" style="color:#e6edf3;font-size:14px;margin-bottom:16px;"></p>
+          <div style="display:flex;gap:10px;justify-content:center;">
+            <button id="inv-accept-btn" class="primary-btn" style="margin:0;flex:1;background:#238636;">ACCEPT &amp; JOIN</button>
+            <button id="inv-decline-btn" class="secondary-btn" style="margin:0;flex:1;">DECLINE</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(invModal);
+    }
+    invModal.querySelector("#inv-modal-text").textContent = `${fromUsername} (NickName: ${fromNickname}) invited you to their party!`;
+    invModal.classList.remove("hidden");
+
+    invModal.querySelector("#inv-accept-btn").onclick = () => {
+      activeInviteKey = null;
+      invModal.classList.add("hidden");
+      joinedRoom = { roomId: fromId, hostId: fromId, hostName: fromUsername, hostPreview: "Browsing Game Menu...", members: [], launchedGame: null };
+      isHostingParty = false;
+      fetch("/api/lobby", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "accept",
+          fromId,
+          toId: selfId,
+          member: { id: selfId, username: profile.username, nickname: profile.nickname },
+        }),
+      }).catch(() => {});
+      if (channel) {
+        channel.postMessage({
+          type: "accept",
+          toId: fromId,
+          member: { id: selfId, username: profile.username, nickname: profile.nickname },
+        });
+      }
+      updateStartBanner();
+      renderGuestPartyModal();
+    };
+
+    invModal.querySelector("#inv-decline-btn").onclick = () => {
+      activeInviteKey = null;
+      invModal.classList.add("hidden");
+    };
+  }
+
+  if (channel) {
+    channel.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg || msg.id === selfId) return;
+      if (msg.type === "presence") {
+        livePeers.set(msg.id, {
+          id: msg.id,
+          username: msg.username,
+          nickname: msg.nickname,
+          game: msg.game || "Online",
+          seenAt: Date.now(),
+        });
+        if (!partyModal.classList.contains("hidden")) renderPartyModal();
+      } else if (msg.type === "invite" && msg.toId === selfId) {
+        handleIncomingInvite(msg.fromId, msg.fromUsername, msg.fromNickname);
+      } else if (msg.type === "accept" && msg.toId === selfId && msg.member) {
+        if (!partyMembers.some((m) => m.id === msg.member.id) && 1 + partyMembers.length < 15) {
+          partyMembers.push(msg.member);
+          if (!partyModal.classList.contains("hidden")) renderPartyModal();
+          updateStartBanner();
+        }
+      } else if (msg.type === "host_state" && joinedRoom && msg.roomId === joinedRoom.roomId) {
+        joinedRoom.hostPreview = msg.hostPreview;
+        joinedRoom.members = msg.members;
+        renderGuestPartyModal();
+      } else if (msg.type === "launch" && joinedRoom && msg.roomId === joinedRoom.roomId) {
+        if (joinedRoom.launchedGame !== msg.game) {
+          joinedRoom.launchedGame = msg.game;
+          const gm = document.getElementById("guest-party-modal");
+          if (gm) gm.classList.add("hidden");
+          if (onLaunchCallback) onLaunchCallback(msg.game);
+        }
+      } else if (msg.type === "global_chat" && msg.msg) {
+        pushGlobalChatMsg(msg.msg);
+      }
+    };
+  }
+
+  function renderPartyModal() {
+    const total = 1 + partyMembers.length;
+    partyCountEl.textContent = `${total} / 15`;
+
+    partyRosterEl.innerHTML = "";
+    const hostCard = document.createElement("div");
+    hostCard.style.cssText = "background:rgba(86,211,100,0.12);border:1px solid #56d364;border-radius:8px;padding:7px 10px;font-size:12px;";
+    hostCard.innerHTML = `<strong style="color:#56d364;">👑 ${profile.username} (YOU)</strong><div style="font-size:11px;color:#c9d1d9;">NickName: ${profile.nickname}</div>`;
+    partyRosterEl.appendChild(hostCard);
+
+    partyMembers.forEach((m) => {
+      const row = document.createElement("div");
+      row.style.cssText = "background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;";
+      row.innerHTML = `<div><strong>${m.username}</strong><div style="font-size:10px;color:#79c0ff;">NickName: ${m.nickname}</div></div>`;
+      const kickBtn = document.createElement("button");
+      kickBtn.className = "mini-btn";
+      kickBtn.style.borderColor = "#ff7b72";
+      kickBtn.style.color = "#ff7b72";
+      kickBtn.textContent = "Remove";
+      kickBtn.onclick = () => {
+        partyMembers = partyMembers.filter((x) => x.id !== m.id);
+        renderPartyModal();
+      };
+      row.appendChild(kickBtn);
+      partyRosterEl.appendChild(row);
+    });
+
+    const onlinePool = [...livePeers.values()];
+    partyOnlineEl.innerHTML = "";
+    if (onlinePool.length === 0) {
+      const empty = document.createElement("p");
+      empty.style.cssText = "font-size:11px;color:#8b949e;margin:6px 0;line-height:1.4;";
+      empty.textContent =
+        "No other real players are online right now. Open another browser tab/window at this URL to see & invite real players!";
+      partyOnlineEl.appendChild(empty);
+      return;
+    }
+
+    onlinePool.forEach((p) => {
+      const inParty = partyMembers.some((m) => m.id === p.id);
+      const full = 1 + partyMembers.length >= 15;
+      const row = document.createElement("div");
+      row.style.cssText = "background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;";
+      row.innerHTML = `<div><strong>${p.username}</strong> <span style="font-size:10px;color:#56d364;">• ${p.game}</span><div style="font-size:10px;color:#79c0ff;">NickName: ${p.nickname}</div></div>`;
+      const invBtn = document.createElement("button");
+      invBtn.className = "mini-btn";
+      invBtn.disabled = inParty || full;
+      invBtn.style.borderColor = inParty ? "#56d364" : "#58a6ff";
+      invBtn.textContent = inParty ? "Joined ✓" : full ? "Full" : "Invite";
+      invBtn.onclick = () => {
+        if (inParty || full) return;
+        fetch("/api/lobby", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "invite",
+            toId: p.id,
+            fromId: selfId,
+            fromUsername: profile.username,
+            fromNickname: profile.nickname,
+          }),
+        }).catch(() => {});
+        if (channel) {
+          channel.postMessage({
+            type: "invite",
+            toId: p.id,
+            fromId: selfId,
+            fromUsername: profile.username,
+            fromNickname: profile.nickname,
+          });
+        }
+        invBtn.textContent = "Invited!";
+        invBtn.disabled = true;
+      };
+      row.appendChild(invBtn);
+      partyOnlineEl.appendChild(row);
+    });
+  }
+
+  singleBtn.onclick = async () => {
+    if (!(await saveProfileFromInputs())) return;
+    isHostingParty = false;
+    gateModal.classList.add("hidden");
+    updateStartBanner();
+    startScreen.classList.remove("hidden");
+  };
+
+  hostBtn.onclick = async () => {
+    if (!(await saveProfileFromInputs())) return;
+    isHostingParty = true;
+    gateModal.classList.add("hidden");
+    renderPartyModal();
+    partyModal.classList.remove("hidden");
+  };
+
+  partyCloseBtn.onclick = () => {
+    partyModal.classList.add("hidden");
+    updateStartBanner();
+    startScreen.classList.remove("hidden");
+  };
+
+  partyLaunchBtn.onclick = () => {
+    partyModal.classList.add("hidden");
+    updateStartBanner();
+    startScreen.classList.remove("hidden");
+  };
+
+  partyBackGateBtn.onclick = () => {
+    partyModal.classList.add("hidden");
+    gateModal.classList.remove("hidden");
+  };
+
+  startOpenPartyBtn.onclick = () => {
+    startScreen.classList.add("hidden");
+    gateModal.classList.remove("hidden");
+  };
+
+  setInterval(() => {
+    sendHeartbeat();
+    pollLobby();
+  }, 1200);
+}

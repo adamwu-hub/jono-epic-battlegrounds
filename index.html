@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Epic Battlegrounds — Extraction Shooter</title>
+  <style>.hidden { display: none !important; }</style>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="fps-3d-container" class="hidden" style="position:fixed;inset:0;z-index:5;"></div>
+
+  <!-- Battle Royale (99 Bots) HUD -->
+  <div id="br-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:12;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="label">HP / SH</span>
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <div class="hp-bar-track" style="height:6px;"><div id="br-shield-fill" class="hp-bar-fill" style="background:#58a6ff;"></div></div>
+            <div class="hp-bar-track" style="height:7px;"><div id="br-hp-fill" class="hp-bar-fill"></div></div>
+          </div>
+          <span id="br-hp-text" class="value">100 HP | 50 SH</span>
+        </div>
+        <div class="stat-pill"><span id="br-weapon" class="value" style="color:#3fb950;">UNCOMMON MP5</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill"><span id="br-alive" class="value" style="color:#f2cc60;">ALIVE: 100</span></div>
+        <div class="stat-pill"><span id="br-mats" class="value">🪵 60</span></div>
+        <div class="stat-pill"><span id="br-sprite-pill" class="value" style="color:#79c0ff;">NO SPRITE</span></div>
+      </div>
+      <div class="hud-right" style="pointer-events:auto;">
+        <div class="stat-pill"><span class="label">ELIMS</span><span id="br-kills" class="value">0</span></div>
+        <button id="br-map-btn" class="mini-btn" style="border-color:#f2cc60;color:#f2cc60;">Map [M]</button>
+        <button id="br-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+    <div id="br-feed" style="position:absolute;top:64px;left:20px;font-size:11px;color:#c9d1d9;display:flex;flex-direction:column;gap:3px;"></div>
+    <div style="position:fixed;top:50%;left:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #f2cc60;box-shadow:0 0 6px rgba(0,0,0,0.8);"></div>
+    <div style="position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#ffffff;"></div>
+    <div id="br-banner" class="base-prompt hidden" style="bottom:130px;border-color:#f2cc60;color:#f2cc60;"></div>
+    <div id="br-hotbar" class="weapon-bar" style="position:absolute;bottom:48px;left:50%;transform:translateX(-50%);"></div>
+    <div class="base-prompt" style="bottom:14px;font-size:11px;border-color:rgba(255,255,255,0.2);">1–5: Slot/Medkit • M: Map • F: Aim • E: Car • Q/R-Click: Wall • C: Stairs • X: Floor</div>
+    <canvas id="br-minimap" width="170" height="170" style="position:absolute;right:18px;bottom:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.16);background:rgba(11,15,22,0.88);"></canvas>
+  </div>
+
+  <!-- Battle Royale Lobby (Team Mode & Sprites Collection) -->
+  <div id="br-lobby-modal" class="overlay hidden" style="z-index:25;">
+    <div class="inv-panel" style="max-width:680px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#58a6ff;">BATTLE ROYALE 3D LOBBY</h2>
+          <p class="inv-sub">Choose Solo/Duo/Trio/Squad &amp; collect a Fortnite Sprite to bring onto the 10× Island!</p>
+        </div>
+        <button id="br-lobby-cancel" class="icon-btn">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;color:#8b949e;display:block;margin-bottom:6px;">TEAM MODE</label>
+          <div id="br-team-btns" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="tab-btn active" data-size="1">SOLO (1P)</button>
+            <button class="tab-btn" data-size="2">DUO (2P)</button>
+            <button class="tab-btn" data-size="3">TRIO (3P)</button>
+            <button class="tab-btn" data-size="4">SQUAD (4P)</button>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="font-size:12px;color:#79c0ff;">YOUR KEPT SPRITES (FIND IN CHESTS OR WADDLING ON MAP)</label>
+            <span id="br-lobby-xp" style="font-size:12px;font-weight:800;color:#f2cc60;">XP: 150</span>
+          </div>
+          <div id="br-sprite-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:220px;overflow-y:auto;"></div>
+        </div>
+        <button id="br-drop-btn" class="primary-btn" style="background:#58a6ff;color:#0b0e14;">BOARD BATTLE BUS &amp; DROP!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Battle Royale Full Island Map Modal -->
+  <div id="br-map-modal" class="overlay hidden" style="z-index:26;">
+    <div class="panel" style="max-width:620px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="color:#f2cc60;margin:0;">ISLAND MAP (5000 × 5000)</h2>
+        <button id="br-map-close" class="icon-btn">✕</button>
+      </div>
+      <canvas id="br-fullmap" width="540" height="540" style="border-radius:12px;border:2px solid rgba(255,255,255,0.2);background:#091e36;max-width:100%;"></canvas>
+      <p class="subtitle" style="margin-top:6px;">Press M or ✕ to close Map • Green = Teammates • Red Skull = Bosses</p>
+    </div>
+  </div>
+
+  <!-- Geometry Dash Lite Level Select, Published Search, Editor & HUD -->
+  <div id="gd-select-modal" class="overlay hidden">
+    <div class="panel" style="max-width:520px;">
+      <h2 style="color:#56d364;">GEOMETRY DASH LITE</h2>
+      <p class="subtitle">7 Classic Levels • Offline Level Builder &amp; Local Published Levels</p>
+      <div class="catalog-tabs" style="margin-bottom:10px;">
+        <button id="gd-tab-official" class="tab-btn active">Official (7)</button>
+        <button id="gd-tab-published" class="tab-btn">Published Levels</button>
+        <button id="gd-tab-build" class="tab-btn" style="color:#f2cc60;">+ Build Level</button>
+      </div>
+      <div id="gd-search-wrap" class="hidden" style="margin-bottom:10px;">
+        <input id="gd-search-input" type="text" placeholder="Search offline published levels by name, author, difficulty..." style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.4);color:#e6edf3;font-size:13px;" />
+      </div>
+      <div id="gd-level-list" class="teleporter-list" style="max-height:52vh;overflow-y:auto;"></div>
+      <button id="gd-cancel-btn" class="secondary-btn">BACK TO MENU</button>
+    </div>
+  </div>
+  <div id="gd-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:15;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill"><span id="gd-title" class="value" style="color:#56d364;">STEREO MADNESS</span></div>
+        <div class="stat-pill"><span id="gd-attempt" class="value">Attempt 1</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill" style="min-width:240px;">
+          <div class="hp-bar-track" style="width:180px;"><div id="gd-bar-fill" class="hp-bar-fill" style="width:0%;background:#56d364;"></div></div>
+          <span id="gd-pct" class="value">0%</span>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="gd-exit-btn" class="mini-btn">Levels</button>
+      </div>
+    </div>
+  </div>
+  <div id="gd-editor-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:16;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill"><span class="value" style="color:#f2cc60;">GD LEVEL BUILDER</span></div>
+        <div class="stat-pill"><span id="gd-ed-pos" class="value">X: 0</span></div>
+      </div>
+      <div class="hud-right" style="pointer-events:auto;">
+        <button id="gd-ed-left-btn" class="mini-btn">◀ Scroll</button>
+        <button id="gd-ed-right-btn" class="mini-btn">Scroll ▶</button>
+        <button id="gd-ed-clear-btn" class="mini-btn" style="border-color:#ff7b72;color:#ff7b72;">Clear</button>
+        <button id="gd-ed-test-btn" class="mini-btn" style="border-color:#56d364;color:#56d364;">▶ Test</button>
+        <button id="gd-ed-publish-btn" class="mini-btn" style="border-color:#f2cc60;color:#f2cc60;">Publish</button>
+        <button id="gd-ed-exit-btn" class="mini-btn">Exit</button>
+      </div>
+    </div>
+    <div id="gd-ed-tools" class="weapon-bar" style="position:absolute;bottom:42px;left:50%;transform:translateX(-50%);pointer-events:auto;flex-wrap:wrap;max-width:94vw;"></div>
+    <div class="base-prompt" style="bottom:10px;font-size:11px;border-color:rgba(255,255,255,0.2);">Click Grid: Place • Right-Click: Erase • A/D or ◀/▶: Scroll • Shift+Scroll: Fast</div>
+  </div>
+  <div id="gd-publish-modal" class="overlay hidden" style="z-index:26;">
+    <div class="panel" style="max-width:400px;">
+      <h2 style="color:#f2cc60;">PUBLISH LEVEL (LOCAL)</h2>
+      <p class="subtitle">Saves offline to your Published Levels area so you can search &amp; play it anytime.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;text-align:left;margin-bottom:12px;">
+        <label style="font-size:11px;color:#8b949e;">Level Name</label>
+        <input id="gd-pub-name" type="text" maxlength="28" placeholder="My Awesome Level" style="padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.4);color:#e6edf3;" />
+        <label style="font-size:11px;color:#8b949e;">Creator Name</label>
+        <input id="gd-pub-author" type="text" maxlength="20" placeholder="Player" style="padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.4);color:#e6edf3;" />
+        <label style="font-size:11px;color:#8b949e;">Difficulty</label>
+        <select id="gd-pub-diff" class="mini-btn" style="text-align:left;">
+          <option value="Easy">Easy</option>
+          <option value="Normal" selected>Normal</option>
+          <option value="Hard">Hard</option>
+          <option value="Harder">Harder</option>
+          <option value="Insane">Insane</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <button id="gd-pub-confirm" class="primary-btn">PUBLISH OFFLINE</button>
+        <button id="gd-pub-cancel" class="secondary-btn">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Kart 8 3D Racing HUD -->
+  <div id="kart-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:15;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill"><span id="kart-pos" class="value" style="color:#f2cc60;font-size:18px;">1st / 12</span></div>
+        <div class="stat-pill"><span id="kart-lap" class="value">LAP 1 / 3</span></div>
+        <div class="stat-pill"><span id="kart-cup-info" class="value" style="color:#79c0ff;">RACE 1 / 4</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill"><span id="kart-item" class="value" style="color:#58a6ff;">NO ITEM</span></div>
+      </div>
+      <div class="hud-right">
+        <div class="stat-pill"><span id="kart-pts" class="value" style="color:#3fb950;">0 PTS</span></div>
+        <div class="stat-pill"><span id="kart-speed" class="value">0 km/h</span></div>
+        <button id="kart-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+    <div id="kart-banner" class="base-prompt hidden" style="bottom:80px;border-color:#f2cc60;color:#f2cc60;"></div>
+    <div class="base-prompt" style="bottom:16px;font-size:11px;border-color:rgba(255,255,255,0.2);">W/S: Drive/Brake • A/D: Steer • Shift/Space: Drift Boost • E/F: Use Item</div>
+  </div>
+
+  <!-- Kart 8 Setup / Garage Modal -->
+  <div id="kart-setup-modal" class="overlay hidden">
+    <div class="inv-panel" style="max-width:660px;">
+      <div class="inv-header">
+        <div>
+          <h2>KART 8 GRAND PRIX GARAGE</h2>
+          <p class="inv-sub">Choose your Cup (4 Races each), Character, and Balanced Car Parts</p>
+        </div>
+        <button id="kart-cancel-btn" class="icon-btn">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <h3 style="font-size:12px;color:#8b949e;">SELECT CUP (4 RACES EACH)</h3>
+          <div id="kart-cup-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <h3 style="font-size:12px;color:#8b949e;margin-top:6px;">SELECT CHARACTER</h3>
+          <div id="kart-char-list" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <h3 style="font-size:12px;color:#8b949e;">CUSTOMIZE KART (BALANCED)</h3>
+          <label style="font-size:11px;color:#8b949e;">Body</label>
+          <select id="kart-body-sel" class="mini-btn" style="text-align:left;"></select>
+          <label style="font-size:11px;color:#8b949e;">Wheels</label>
+          <select id="kart-wheel-sel" class="mini-btn" style="text-align:left;"></select>
+          <label style="font-size:11px;color:#8b949e;">Spoiler / Wing</label>
+          <select id="kart-wing-sel" class="mini-btn" style="text-align:left;"></select>
+          <div id="kart-stats-preview" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px;font-size:12px;margin-top:4px;"></div>
+          <button id="kart-race-btn" class="primary-btn" style="margin-top:auto;">START 4-RACE CUP</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="label">HP</span>
+          <div class="hp-bar-track">
+            <div id="hud-hp-fill" class="hp-bar-fill"></div>
+          </div>
+          <span id="hud-hp-text" class="value">150 / 150</span>
+        </div>
+        <div class="stat-pill">
+          <span class="label">ROLL</span>
+          <div class="dash-bar-track">
+            <div id="hud-dash-fill" class="dash-bar-fill"></div>
+          </div>
+        </div>
+        <div class="stat-pill lvl-pill">
+          <span id="hud-level" class="label">LVL 1</span>
+          <div class="xp-bar-track">
+            <div id="hud-xp-fill" class="xp-bar-fill"></div>
+          </div>
+        </div>
+        <div id="hud-zone" class="zone-pill">HOME BASE</div>
+        <div id="hud-weight" class="stat-pill"><span class="label">WT</span><span id="hud-weight-text" class="value">2.0 / 32 kg</span></div>
+        <div id="hud-storm" class="storm-pill hidden">🧥 STORM SUIT</div>
+      </div>
+
+      <div class="hud-center" style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div id="hud-time-pill" class="stat-pill time-pill">
+          <span id="hud-time-icon">☀️</span>
+          <span id="hud-time-text" class="value">DAY 08:24</span>
+        </div>
+        <div style="background:rgba(13,17,23,0.84);border:1px solid rgba(242,204,96,0.45);border-radius:999px;padding:3px 10px;font-size:11px;color:#f2cc60;font-weight:700;">
+          🎯 Loot guns &amp; ammo • Press [E] at Teleporters to unlock Areas 1–7 &amp; defeat the Boss!
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="inv-btn" class="stat-pill inv-btn" title="Inventory &amp; Arsenal (I / Tab)">
+          <span class="label">🎒 PACK</span>
+          <span id="hud-pack-slots" class="value">1 / 15</span>
+        </button>
+        <div class="stat-pill">
+          <span class="label">SCORE</span>
+          <span id="hud-score" class="value">0</span>
+        </div>
+        <button id="mute-btn" class="icon-btn" title="Toggle Sound (M)">🔊</button>
+        <button id="hud-menu-btn" class="mini-btn" style="pointer-events:auto;">Menu</button>
+      </div>
+    </div>
+
+    <!-- Giant Boss HP & Shield Bar (when boss sees you) -->
+    <div id="boss-hud" class="boss-hud hidden">
+      <div class="boss-hud-header">
+        <span id="boss-hud-name">APEX OVERLORD CAT</span>
+        <span id="boss-hud-hp-text">52,000 / 52,000</span>
+      </div>
+      <div class="boss-hp-track">
+        <div id="boss-hp-fill" class="boss-hp-fill"></div>
+      </div>
+      <div id="boss-shield-track" class="boss-shield-track hidden">
+        <div id="boss-shield-fill" class="boss-shield-fill"></div>
+      </div>
+    </div>
+
+    <!-- Extraction Progress Bar -->
+    <div id="extract-bar" class="extract-bar hidden">
+      <span id="extract-label">EXTRACTING TO BASE...</span>
+      <div class="extract-track">
+        <div id="extract-fill" class="extract-fill"></div>
+      </div>
+    </div>
+
+    <!-- Base Action Prompt -->
+    <div id="base-prompt" class="base-prompt hidden"></div>
+
+    <!-- Divine Beast Puzzle HUD -->
+    <div id="puzzle-hud" class="puzzle-hud hidden">
+      <div id="puzzle-title" class="puzzle-title">DIVINE BEAST PUZZLE</div>
+      <div id="puzzle-hint" class="puzzle-hint">Solve all 4 terminals</div>
+      <div id="puzzle-status" class="puzzle-status"></div>
+    </div>
+
+    <!-- Bottom Weapon Hotbar & Ammo -->
+    <div class="hud-bottom">
+      <div class="ammo-pill">
+        <span id="hud-weapon-name" class="weapon-title">MAKAROV</span>
+        <span id="hud-ammo" class="ammo-count">8 | 40</span>
+        <span id="hud-reload-hint" class="reload-hint">R to Reload</span>
+      </div>
+      <div id="weapon-bar" class="weapon-bar"></div>
+    </div>
+
+    <!-- Minimap -->
+    <canvas id="minimap" width="170" height="170"></canvas>
+  </div>
+
+  <!-- Inventory / Stash / Arsenal Modal -->
+  <div id="inventory-screen" class="overlay hidden">
+    <div class="inv-panel">
+      <div class="inv-header">
+        <div>
+          <h2>INVENTORY, STASH &amp; ARSENAL</h2>
+          <p id="inv-backpack-info" class="inv-sub">Basic Backpack — 1 / 15 Slots</p>
+        </div>
+        <div class="inv-header-actions">
+          <button id="sleep-dawn-btn" class="mini-btn hidden">☀️ Sleep to Dawn</button>
+          <button id="sleep-night-btn" class="mini-btn hidden">🌙 Sleep to Night</button>
+          <button id="close-inv-btn" class="icon-btn">✕</button>
+        </div>
+      </div>
+
+      <div class="inv-columns">
+        <div class="inv-col">
+          <h3>BACKPACK SLOTS (<span id="inv-slot-count">1 / 15</span>)</h3>
+          <div id="inv-gear-row" class="inv-gear-row"></div>
+          <div id="inv-ammo-pouch" class="inv-ammo-pouch"></div>
+          <div id="inv-slots-grid" class="inv-slots-grid"></div>
+          <p id="inv-hint" class="inv-hint">Click gun to equip • Part to attach • Coke/Medkit to heal • 🐾 Pet</p>
+
+          <div class="pet-section">
+            <h3>🐾 PET COMPANION (<span id="pet-slot-count">0 / 3</span> — Weight Free!)</h3>
+            <div id="pet-slots-grid" class="pet-slots-grid"></div>
+          </div>
+
+          <div class="craft-section">
+            <h3>WEAPON CRAFTING (SAME AMMO = ADD DAMAGE)</h3>
+            <div class="craft-row">
+              <div id="craft-slot-a" class="craft-box">Slot 1: Click ⚒ on gun</div>
+              <span class="craft-plus">+</span>
+              <div id="craft-slot-b" class="craft-box">Slot 2: Click ⚒ on gun</div>
+              <button id="craft-btn" class="mini-btn" disabled>CRAFT</button>
+            </div>
+            <p id="craft-preview" class="inv-hint">Select two weapons with the same ammo type to combine them.</p>
+          </div>
+
+          <div id="stash-section" class="stash-section hidden">
+            <h3>HOME BASE STASH (<span id="stash-count">0</span>)</h3>
+            <div id="stash-grid" class="stash-grid"></div>
+          </div>
+        </div>
+
+        <div class="inv-col">
+          <div class="catalog-tabs">
+            <button id="tab-area1" class="tab-btn active">Area 1 (<span id="found-a1">1</span>/15)</button>
+            <button id="tab-area2" class="tab-btn">Areas 2–7 (<span id="found-a2">0</span>/231)</button>
+            <button id="tab-mythic" class="tab-btn">Mythic (<span id="found-mythic">0</span>/4)</button>
+            <button id="tab-upgrades" class="tab-btn">XP Upgrades</button>
+          </div>
+          <div id="inv-guns-catalog" class="inv-guns-catalog"></div>
+          <div id="inv-upgrades-panel" class="inv-upgrades-panel hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cutscene Letterbox Overlay -->
+  <div id="cutscene-overlay" class="cutscene-overlay hidden">
+    <div class="letterbox top"></div>
+    <div class="cutscene-caption">
+      <h2 id="cutscene-title">DIVINE BEASTS AWAKEN</h2>
+      <p id="cutscene-text"></p>
+      <span class="cutscene-skip">Press SPACE or Click to Skip</span>
+    </div>
+    <div class="letterbox bottom"></div>
+  </div>
+
+  <!-- Capture the Flag (Bots) HUD & Armory -->
+  <div id="ctf-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:15;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="label">HP / SH</span>
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <div class="hp-bar-track" style="height:6px;"><div id="ctf-shield-fill" class="hp-bar-fill" style="background:#58a6ff;"></div></div>
+            <div class="hp-bar-track" style="height:7px;"><div id="ctf-hp-fill" class="hp-bar-fill"></div></div>
+          </div>
+          <span id="ctf-hp-text" class="value">100 HP | 100 SH</span>
+        </div>
+        <div class="stat-pill"><span id="ctf-gun-name" class="value" style="color:#ff7b72;">TACTICAL PISTOL</span></div>
+        <div class="stat-pill"><span id="ctf-ammo-text" class="value">12 / 12</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill" style="gap:12px;">
+          <span id="ctf-blue-score" class="value" style="color:#58a6ff;font-size:16px;">BLUE 0</span>
+          <span style="color:#8b949e;font-size:12px;">VS</span>
+          <span id="ctf-red-score" class="value" style="color:#ff7b72;font-size:16px;">RED 0</span>
+          <span style="color:#8b949e;font-size:11px;">(FIRST TO 3)</span>
+        </div>
+        <div class="stat-pill"><span id="ctf-flag-status" class="value" style="font-size:12px;color:#f2cc60;">FLAGS AT BASE</span></div>
+      </div>
+      <div class="hud-right">
+        <div class="stat-pill"><span id="ctf-shield-status" class="value" style="font-size:11px;color:#58a6ff;">SHIELD READY [Q / R-CLICK]</span></div>
+        <div class="stat-pill"><span class="label">COINS</span><span id="ctf-coins" class="value" style="color:#f2cc60;">0</span></div>
+        <div class="stat-pill"><span class="label">KILLS</span><span id="ctf-kills" class="value">0</span></div>
+        <button id="ctf-armory-btn" class="mini-btn" style="border-color:#f2cc60;color:#f2cc60;">Armory [B]</button>
+        <button id="ctf-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+    <div style="position:fixed;top:50%;left:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #ff7b72;box-shadow:0 0 6px rgba(0,0,0,0.8);"></div>
+    <div style="position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#ffffff;"></div>
+    <div id="ctf-banner" class="base-prompt hidden" style="bottom:92px;border-color:#ff7b72;color:#ff7b72;"></div>
+    <div id="ctf-hotbar" class="weapon-bar" style="position:absolute;bottom:44px;left:50%;transform:translateX(-50%);"></div>
+    <div class="base-prompt" style="bottom:12px;font-size:11px;border-color:rgba(255,255,255,0.2);">Click: Lock Aim &amp; Shoot • WASD: Move • Space: Jump • Q/R-Click: Shield • Shift: Dash • R: Reload • B: Armory</div>
+    <canvas id="ctf-minimap" width="210" height="126" style="position:absolute;right:18px;bottom:18px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(11,15,22,0.88);"></canvas>
+  </div>
+
+  <div id="ctf-armory-modal" class="overlay hidden" style="z-index:25;">
+    <div class="inv-panel" style="max-width:660px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#ff7b72;">CTF GUN ARMORY</h2>
+          <p class="inv-sub">Earn Coins from Kills, Flag Returns &amp; Captures to unlock stronger guns! Coins: <strong id="ctf-armory-coins" style="color:#f2cc60;">0</strong></p>
+        </div>
+        <button id="ctf-armory-close" class="icon-btn">✕</button>
+      </div>
+      <div id="ctf-armory-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-height:60vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="ctf-gameover-modal" class="overlay hidden" style="z-index:26;">
+    <div class="panel" style="max-width:440px;">
+      <h2 id="ctf-result-title" style="color:#58a6ff;">BLUE TEAM VICTORY!</h2>
+      <p id="ctf-result-sub" class="subtitle">Final Score: 3 - 1</p>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:12px;">
+        <button id="ctf-play-again-btn" class="primary-btn">PLAY AGAIN</button>
+        <button id="ctf-menu-btn" class="secondary-btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exploding Kittens: Recipes for Disaster -->
+  <div id="ek-setup-modal" class="overlay hidden" style="z-index:25;">
+    <div class="inv-panel" style="max-width:640px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#ffa657;">EXPLODING KITTENS: ANY DECK!!!</h2>
+          <p class="inv-sub">Every Exploding Kittens Deck &amp; Expansion • <strong id="ek-real-players-setup" style="color:#56d364;">1 Real Player (Private — Not Public)</strong></p>
+        </div>
+        <button id="ek-cancel-btn" class="icon-btn">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;color:#8b949e;display:block;margin-bottom:6px;">YOUR USERNAME</label>
+          <input id="ek-username-input" type="text" maxlength="18" placeholder="Enter your username..." style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.45);color:#e6edf3;font-size:13px;" />
+        </div>
+        <div>
+          <label style="font-size:12px;color:#8b949e;display:block;margin-bottom:6px;">NUMBER OF PLAYERS / BOTS (MAX 15 PLAYERS IN SAME DECK)</label>
+          <div id="ek-bot-btns" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="tab-btn" data-bots="1">2P</button>
+            <button class="tab-btn active" data-bots="2">3P</button>
+            <button class="tab-btn" data-bots="4">5P</button>
+            <button class="tab-btn" data-bots="7">8P</button>
+            <button class="tab-btn" data-bots="9">10P</button>
+            <button class="tab-btn" data-bots="11">12P</button>
+            <button class="tab-btn" data-bots="14">15P (MAX)</button>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;color:#8b949e;display:block;margin-bottom:6px;">SELECT ANY DECK EVER EXISTED</label>
+          <div id="ek-recipe-list" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:34vh;overflow-y:auto;"></div>
+        </div>
+        <div id="ek-custom-deck-panel" class="hidden" style="background:rgba(255,255,255,0.03);border:1px solid rgba(242,204,96,0.35);border-radius:10px;padding:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:12px;color:#f2cc60;">CUSTOM STARTING DECK (EXCLUSIVE DECK BUILDER)</strong>
+            <span id="ek-custom-total" style="font-size:11px;color:#79c0ff;">0 cards</span>
+          </div>
+          <div id="ek-custom-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:24vh;overflow-y:auto;"></div>
+        </div>
+        <button id="ek-start-match-btn" class="primary-btn" style="background:#d29922;color:#0b0e14;">DEAL CARDS &amp; PLAY</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ek-game-screen" class="hidden ek-game-screen">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="ek-recipe-title" style="color:#ffa657;font-size:16px;">NOPE SAUCE</strong>
+        <span id="ek-turn-badge" class="stat-pill" style="color:#56d364;font-weight:700;">YOUR TURN (1 DRAW)</span>
+        <span id="ek-top-deck-count" class="stat-pill" style="color:#79c0ff;font-weight:700;">DECK: 40 CARDS</span>
+        <span id="ek-real-players-hud" class="stat-pill" style="color:#56d364;font-size:11px;">1 REAL PLAYER (PRIVATE) • 2 BOTS</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="ek-new-game-btn" class="mini-btn" style="border-color:#ffa657;color:#ffa657;">New Recipe</button>
+        <button id="ek-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+
+    <!-- Opponents Row -->
+    <div id="ek-opponents" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;max-height:92px;overflow-y:auto;flex-shrink:0;"></div>
+
+    <!-- Center Table: Felt/Wood Card Table, Action Log, Chat -->
+    <div style="display:grid;grid-template-columns:1.15fr 0.95fr 0.95fr;gap:12px;flex:1;min-height:0;max-height:100%;max-width:1280px;width:100%;margin:0 auto;align-items:stretch;overflow:hidden;">
+      <div class="ek-table-surface">
+        <button id="ek-draw-btn" type="button" style="width:130px;height:180px;border-radius:12px;border:2px solid #ffa657;background:linear-gradient(145deg,#2a1829,#150d1a);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:700;box-shadow:0 10px 24px rgba(0,0,0,0.55);">
+          <span style="font-size:28px;">🃏</span>
+          <span>DRAW CARD</span>
+          <span id="ek-deck-count" style="font-size:12px;color:#ffa657;">40 left</span>
+        </button>
+        <div id="ek-discard-pile" style="width:130px;height:180px;border-radius:12px;border:2px dashed rgba(255,255,255,0.28);background:rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;font-size:12px;color:#8b949e;box-shadow:0 8px 20px rgba(0,0,0,0.4);">
+          <span>DISCARD PILE</span>
+        </div>
+        <div id="ek-slap-hand" class="ek-slap-hand">
+          <span style="font-size:56px;filter:drop-shadow(0 6px 12px rgba(0,0,0,0.8));">🤚</span>
+          <span id="ek-slap-label" style="background:#ff7b72;color:#0b0e14;font-weight:900;font-size:13px;padding:3px 10px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.5);">NOPE!</span>
+        </div>
+      </div>
+
+      <div style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:12px;display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden;">
+        <strong style="font-size:11px;color:#8b949e;margin-bottom:6px;flex-shrink:0;">TABLE LOG</strong>
+        <div id="ek-log" style="flex:1;min-height:0;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:4px;color:#c9d1d9;"></div>
+      </div>
+
+      <div style="background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow:hidden;">
+        <strong style="font-size:11px;color:#79c0ff;flex-shrink:0;">TABLE CHAT (YOU &amp; BOTS)</strong>
+        <div id="ek-chat-messages" style="flex:1;min-height:0;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:5px;color:#e6edf3;"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="ek-chat-input" type="text" maxlength="90" placeholder="Chat with the bots..." style="flex:1;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.45);color:#e6edf3;font-size:12px;" />
+          <button id="ek-chat-send" type="button" class="mini-btn" style="border-color:#79c0ff;color:#79c0ff;">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player Hand (1st-person fanned cards held by hands) -->
+    <div class="ek-hand-stage">
+      <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:1240px;margin-bottom:2px;gap:10px;flex-wrap:wrap;">
+        <strong style="font-size:12px;color:#e6edf3;">YOUR HAND (<span id="ek-hand-count">0</span>) — Click cards to pop up &amp; pair, then press PLAY!</strong>
+        <div id="ek-play-bar" class="hidden" style="display:flex;gap:8px;align-items:center;">
+          <button id="ek-play-selected-btn" type="button" class="mini-btn" style="background:#2ea043;border-color:#56d364;color:#ffffff;">PLAY SELECTED (1)</button>
+          <button id="ek-clear-selected-btn" type="button" class="mini-btn">Clear</button>
+        </div>
+        <span id="ek-streaking-badge" class="hidden" style="font-size:11px;color:#f2cc60;">🐾 Streaking Kitten Active (Can hold 1 Exploding Kitten!)</span>
+      </div>
+      <div id="ek-hand" class="ek-hand-fan"></div>
+      <div class="ek-fp-hand left">🤚</div>
+      <div class="ek-fp-hand right">🤚</div>
+    </div>
+
+    <!-- Interactive Choice Sub-Modal -->
+    <div id="ek-choice-modal" class="overlay hidden" style="z-index:30;">
+      <div class="panel" style="max-width:460px;">
+        <h2 id="ek-choice-title" style="color:#ffa657;">CHOOSE</h2>
+        <p id="ek-choice-sub" class="subtitle"></p>
+        <div id="ek-choice-options" style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pokémon GO + Real-Time Championships HUD & Modals -->
+  <div id="pk-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:15;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span id="pk-your-label" class="label" style="color:#56d364;">YOUR: ⚡ PIKACHU Lv.5</span>
+          <div class="hp-bar-track"><div id="pk-hp-fill" class="hp-bar-fill"></div></div>
+          <span id="pk-hp-text" class="value">145 / 145</span>
+        </div>
+        <div class="stat-pill"><span id="pk-mega-text" class="value" style="color:#d2a8ff;">MEGA/Z: 0% [F]</span></div>
+        <div class="stat-pill"><span id="pk-balls-text" class="value" style="color:#ff7b72;">🔴 12</span></div>
+        <div class="stat-pill"><span id="pk-dust-text" class="value" style="color:#79c0ff;">✨ 100</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill"><span id="pk-zone-text" class="value" style="color:#f2cc60;">OPEN WORLD — EMERALD MEADOWS</span></div>
+        <div class="stat-pill"><span id="pk-badges-text" class="value" style="color:#56d364;">BADGES: 0 / 3</span></div>
+      </div>
+      <div class="hud-right" style="pointer-events:auto;">
+        <button id="pk-party-btn" class="mini-btn" style="border-color:#56d364;color:#56d364;">Party [P]</button>
+        <button id="pk-bag-btn" class="mini-btn" style="border-color:#ffa657;color:#ffa657;">Bag [I]</button>
+        <button id="pk-facts-btn" class="mini-btn" style="border-color:#79c0ff;color:#79c0ff;">World Facts [L]</button>
+        <button id="pk-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+    <div id="pk-opp-hud" class="hidden" style="position:absolute;top:62px;left:50%;transform:translateX(-50%);background:rgba(13,17,23,0.9);border:2px solid #ff7b72;border-radius:12px;padding:8px 16px;min-width:300px;display:flex;flex-direction:column;gap:4px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="pk-opp-title" style="color:#ff7b72;font-size:13px;">ENEMY: MISTY'S BLASTOISE</strong>
+        <span id="pk-opp-rem" style="font-size:11px;color:#c9d1d9;">● ● ●</span>
+      </div>
+      <div class="hp-bar-track" style="width:100%;height:9px;"><div id="pk-opp-hp" class="hp-bar-fill" style="background:#ff7b72;"></div></div>
+    </div>
+    <div id="pk-banner" class="base-prompt hidden" style="bottom:108px;border-color:#f2cc60;color:#f2cc60;"></div>
+    <div id="pk-move-bar" class="weapon-bar hidden" style="position:absolute;bottom:46px;left:50%;transform:translateX(-50%);pointer-events:auto;"></div>
+    <div id="pk-controls-hint" class="base-prompt" style="bottom:12px;font-size:11px;border-color:rgba(255,255,255,0.2);">WASD: Walk • Space: Jump • Shift: Sprint • E: Catch / Spin PokéStop / Raid Boss • P: Storage (300) • I: Bag (350) • L: World Facts</div>
+  </div>
+
+  <!-- Pokémon GO Catch Ring Modal -->
+  <div id="pk-catch-modal" class="overlay hidden" style="z-index:26;">
+    <div class="panel" style="max-width:400px;">
+      <h2 id="pk-catch-title" style="color:#ff7b72;">WILD POKÉMON APPEARED!</h2>
+      <p id="pk-catch-sub" class="subtitle">Click THROW when the green ring is small for a Great/Excellent catch!</p>
+      <div style="position:relative;width:160px;height:160px;margin:10px auto;display:flex;align-items:center;justify-content:center;">
+        <div id="pk-catch-ring" style="position:absolute;width:140px;height:140px;border-radius:50%;border:4px solid #56d364;pointer-events:none;"></div>
+        <div id="pk-catch-sprite" style="font-size:68px;">⚡</div>
+      </div>
+      <div id="pk-catch-items" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button id="pk-throw-btn" class="primary-btn" style="background:#ff7b72;color:#0b0e14;">🔴 THROW BALL</button>
+        <button id="pk-flee-btn" class="secondary-btn">RUN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Party & Level-Up Modal -->
+  <div id="pk-party-modal" class="overlay hidden" style="z-index:26;">
+    <div class="inv-panel" style="max-width:640px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#56d364;">POKÉMON STORAGE (<span id="pk-storage-count">3 / 300</span>)</h2>
+          <p class="inv-sub">Top 3 are your active Arena Team! Use Stardust (✨) to Level Up.</p>
+        </div>
+        <button id="pk-party-close" class="icon-btn">✕</button>
+      </div>
+      <div id="pk-party-list" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:55vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Pokémon GO Item Bag (350 Slots) -->
+  <div id="pk-bag-modal" class="overlay hidden" style="z-index:26;">
+    <div class="inv-panel" style="max-width:600px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#ffa657;">POKÉMON GO ITEM BAG (<span id="pk-bag-count">0 / 350</span>)</h2>
+          <p class="inv-sub">Spin PokéStops &amp; beat Raid Bosses to stock up on Balls, Berries, Potions &amp; Rare Candies!</p>
+        </div>
+        <button id="pk-bag-close" class="icon-btn">✕</button>
+      </div>
+      <div id="pk-bag-list" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:55vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Real-World Knowledge & PokéStop Facts Modal -->
+  <div id="pk-world-modal" class="overlay hidden" style="z-index:26;">
+    <div class="inv-panel" style="max-width:560px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#79c0ff;">OUTSIDE WORLD DISCOVERIES</h2>
+          <p class="inv-sub">Spin PokéStops on the map to unlock real-world science, nature &amp; geography facts!</p>
+        </div>
+        <button id="pk-world-close" class="icon-btn">✕</button>
+      </div>
+      <div id="pk-world-list" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Raiden: Galactic Strike HUD & Hangar -->
+  <div id="rd-hud" class="hidden" style="position:fixed;inset:0;pointer-events:none;z-index:15;">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="label">HULL</span>
+          <div class="hp-bar-track"><div id="rd-hp-fill" class="hp-bar-fill"></div></div>
+          <span id="rd-hp-text" class="value">100 / 100</span>
+        </div>
+        <div class="stat-pill"><span id="rd-weapon-text" class="value" style="color:#79c0ff;">VULCAN CANNON</span></div>
+        <div class="stat-pill"><span id="rd-bombs-text" class="value" style="color:#ff7b72;">💣 BOMBS: 3</span></div>
+      </div>
+      <div class="hud-center">
+        <div class="stat-pill"><span id="rd-level-text" class="value" style="color:#f2cc60;">LEVEL 1 — WAVE 1 / 5</span></div>
+        <div class="stat-pill"><span id="rd-credits-text" class="value" style="color:#3fb950;">⚡ 0 CR</span></div>
+      </div>
+      <div class="hud-right" style="pointer-events:auto;">
+        <button id="rd-coop-btn" class="mini-btn" style="border-color:#56d364;color:#56d364;">2P Co-Op: OFF</button>
+        <button id="rd-hangar-btn" class="mini-btn" style="border-color:#79c0ff;color:#79c0ff;">Hangar [H]</button>
+        <button id="rd-exit-btn" class="mini-btn">Menu</button>
+      </div>
+    </div>
+    <div id="rd-boss-hud" class="hidden" style="position:absolute;top:62px;left:50%;transform:translateX(-50%);background:rgba(13,17,23,0.9);border:2px solid #ff7b72;border-radius:12px;padding:8px 18px;min-width:340px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <strong id="rd-boss-name" style="color:#ff7b72;font-size:13px;">LEVEL 1 BOSS: IRON DREADNOUGHT</strong>
+        <span id="rd-boss-hp-text" style="font-size:11px;color:#c9d1d9;">100%</span>
+      </div>
+      <div class="hp-bar-track" style="width:100%;height:10px;"><div id="rd-boss-hp-fill" class="hp-bar-fill" style="background:#ff7b72;"></div></div>
+    </div>
+    <div id="rd-banner" class="base-prompt hidden" style="bottom:86px;border-color:#f2cc60;color:#f2cc60;"></div>
+    <div class="base-prompt" style="bottom:12px;font-size:11px;border-color:rgba(255,255,255,0.2);">P1: WASD / Mouse + Space (Bomb) • P2 Co-Op: Arrows + Enter (Bomb) • H: Hangar</div>
+  </div>
+
+  <div id="rd-hangar-modal" class="overlay hidden" style="z-index:26;">
+    <div class="inv-panel" style="max-width:700px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#79c0ff;">RAIDEN HANGAR &amp; GEAR FORGE</h2>
+          <p class="inv-sub">Credits: <strong id="rd-hangar-credits" style="color:#3fb950;">0</strong> • Highest Level: <strong id="rd-hangar-maxlvl" style="color:#f2cc60;">1</strong> • No-Hit Boss Clears: <strong id="rd-hangar-nohit" style="color:#d2a8ff;">0</strong></p>
+        </div>
+        <button id="rd-hangar-close" class="icon-btn">✕</button>
+      </div>
+      <div style="margin-bottom:10px;">
+        <strong style="font-size:11px;color:#f2cc60;display:block;margin-bottom:6px;">SELECT MISSION LEVEL (BEAT BOSS TO UNLOCK NEXT)</strong>
+        <div id="rd-level-grid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:110px;overflow-y:auto;"></div>
+      </div>
+      <div id="rd-hangar-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-height:44vh;overflow-y:auto;"></div>
+      <button id="rd-next-lvl-btn" class="primary-btn" style="margin-top:10px;">LAUNCH MISSION</button>
+    </div>
+  </div>
+
+  <!-- Pre-Game Username & NickName Gate -->
+  <div id="profile-gate-modal" class="overlay" style="z-index:35;">
+    <div class="panel" style="max-width:460px;">
+      <h1 style="font-size:24px;color:#f2cc60;">EPIC BATTLEGROUNDS</h1>
+      <p class="subtitle">Sign in or create an account with a password</p>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button id="auth-tab-login" type="button" class="tab-btn active" style="flex:1;">LOG IN</button>
+        <button id="auth-tab-signup" type="button" class="tab-btn" style="flex:1;">CREATE ACCOUNT</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;text-align:left;margin-bottom:16px;">
+        <div>
+          <label style="font-size:12px;color:#8b949e;display:block;margin-bottom:4px;">USERNAME (REQUIRED)</label>
+          <input id="profile-username" type="text" maxlength="18" placeholder="e.g. EpicGamer99" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);background:rgba(0,0,0,0.45);color:#e6edf3;font-size:14px;" />
+        </div>
+        <div id="profile-nickname-wrap" class="hidden">
+          <label style="font-size:12px;color:#79c0ff;display:block;margin-bottom:4px;">NICKNAME <span style="color:#8b949e;">(similar to your real name so friends know who's who)</span></label>
+          <input id="profile-nickname" type="text" maxlength="18" placeholder="e.g. Jon / Alex / Sam" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(88,166,255,0.35);background:rgba(0,0,0,0.45);color:#e6edf3;font-size:14px;" />
+        </div>
+        <div>
+          <label style="font-size:12px;color:#f2cc60;display:block;margin-bottom:4px;">PASSWORD (MIN 4 CHARACTERS)</label>
+          <input id="profile-password" type="password" maxlength="32" placeholder="Enter your password" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(242,204,96,0.35);background:rgba(0,0,0,0.45);color:#e6edf3;font-size:14px;" />
+        </div>
+        <p id="profile-error" class="hidden" style="color:#ff7b72;font-size:12px;margin:0;">Please enter a valid username and password!</p>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button id="btn-singleplayer" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#2ea043,#1f6f2e);color:#ffffff;">SINGLEPLAYER</button>
+        <button id="btn-host-party" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#1f6feb,#11489e);color:#ffffff;">HOST PARTY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Online Party Hosting & Invites Modal -->
+  <div id="party-lobby-modal" class="overlay hidden" style="z-index:34;">
+    <div class="inv-panel" style="max-width:680px;">
+      <div class="inv-header">
+        <div>
+          <h2 style="color:#58a6ff;">HOST PARTY — ONLINE PLAYERS</h2>
+          <p class="inv-sub">Invite online players to your party (max 15 players in Exploding Kittens!)</p>
+        </div>
+        <button id="party-close-btn" class="icon-btn">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <strong style="font-size:12px;color:#56d364;">YOUR PARTY (<span id="party-count">1 / 15</span>)</strong>
+          <div id="party-roster-list" style="display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;"></div>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <strong style="font-size:12px;color:#79c0ff;">ONLINE PLAYERS RIGHT NOW</strong>
+          <div id="party-online-list" style="display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;">
+        <button id="party-back-gate-btn" class="secondary-btn">CHANGE PROFILE</button>
+        <button id="party-launch-btn" class="primary-btn" style="background:#58a6ff;color:#0b0e14;">PLAY GAMES WITH PARTY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="start-screen" class="overlay hidden">
+    <div class="panel" style="max-width:940px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px 12px;">
+        <span id="start-profile-banner" style="font-size:12px;color:#79c0ff;font-weight:700;">Playing as Player (NickName: Player) • Singleplayer</span>
+        <button id="start-open-party-btn" class="mini-btn" style="border-color:#58a6ff;color:#79c0ff;">Profile / Host Party</button>
+      </div>
+      <h1>EPIC BATTLEGROUNDS</h1>
+      <p class="subtitle">12 Games in 1: Catov • Battle Royale 3D • Kart 8 3D • Geometry Dash • CTF 3D • Exploding Kittens • Pokémon 3D • Raiden • Theme Park Tycoon • Townscaper+ • Dino Runner+ • Among Us</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;text-align:left;margin-bottom:14px;font-size:11px;">
+        <div style="background:rgba(46,160,67,0.1);border:1px solid rgba(63,185,80,0.35);border-radius:10px;padding:10px;">
+          <strong style="color:#3fb950;display:block;margin-bottom:6px;">CATOV (2D)</strong>
+          <div><kbd>WASD</kbd> Move</div>
+          <div><kbd>Mouse</kbd> Aim &amp; Shoot</div>
+          <div><kbd>Space</kbd> Melee / Parry</div>
+          <div><kbd>Shift</kbd> Roll • <kbd>E</kbd> Interact</div>
+          <div><kbd>I</kbd> Inventory &amp; Craft</div>
+        </div>
+        <div style="background:rgba(31,111,235,0.1);border:1px solid rgba(88,166,255,0.35);border-radius:10px;padding:10px;">
+          <strong style="color:#58a6ff;display:block;margin-bottom:6px;">BATTLE ROYALE 3D</strong>
+          <div><kbd>Click</kbd> Lock Aim &amp; Shoot</div>
+          <div><kbd>Space</kbd> Drop / Jump</div>
+          <div><kbd>F</kbd> Aim (ADS) • <kbd>E</kbd> Car</div>
+          <div><kbd>Q</kbd> / <kbd>R-Click</kbd> Wood Wall</div>
+          <div><kbd>1–5</kbd> Slots • <kbd>Shift</kbd> Sprint</div>
+        </div>
+        <div style="background:rgba(210,153,34,0.1);border:1px solid rgba(242,204,96,0.35);border-radius:10px;padding:10px;">
+          <strong style="color:#f2cc60;display:block;margin-bottom:6px;">KART 8 (3D)</strong>
+          <div><kbd>W / S</kbd> Drive / Brake</div>
+          <div><kbd>A / D</kbd> Steer</div>
+          <div><kbd>Shift</kbd> / <kbd>Space</kbd> Drift Boost</div>
+          <div><kbd>E</kbd> / <kbd>F</kbd> Use Item</div>
+        </div>
+        <div style="background:rgba(46,160,67,0.12);border:1px solid rgba(86,211,100,0.4);border-radius:10px;padding:10px;">
+          <strong style="color:#56d364;display:block;margin-bottom:6px;">GEOMETRY DASH</strong>
+          <div><kbd>Space</kbd> / <kbd>Up</kbd> Jump</div>
+          <div><kbd>Click</kbd> Jump / Fly Ship</div>
+          <div><kbd>Esc</kbd> Level Select</div>
+        </div>
+        <div style="background:rgba(248,81,73,0.12);border:1px solid rgba(255,123,114,0.4);border-radius:10px;padding:10px;">
+          <strong style="color:#ff7b72;display:block;margin-bottom:6px;">CAPTURE THE FLAG (3D)</strong>
+          <div><kbd>Click</kbd> Lock Aim &amp; Shoot</div>
+          <div><kbd>WASD</kbd> Move • <kbd>Space</kbd> Jump</div>
+          <div><kbd>Q</kbd> / <kbd>R-Click</kbd> Shield</div>
+          <div><kbd>B</kbd> Armory • <kbd>1–8</kbd> Guns</div>
+        </div>
+        <div style="background:rgba(255,166,87,0.12);border:1px solid rgba(255,166,87,0.4);border-radius:10px;padding:10px;">
+          <strong style="color:#ffa657;display:block;margin-bottom:6px;">EXPLODING KITTENS: ANY DECK!!!</strong>
+          <div><kbd>Click</kbd> Play Cards</div>
+          <div><kbd>Draw</kbd> End Turn</div>
+          <div>Every Deck Ever Existed</div>
+          <div>1–4 Bots (Private)</div>
+        </div>
+        <div style="background:rgba(242,204,96,0.12);border:1px solid rgba(242,204,96,0.45);border-radius:10px;padding:10px;">
+          <strong style="color:#f2cc60;display:block;margin-bottom:6px;">POKÉMON 3D GO</strong>
+          <div><kbd>WASD</kbd> Walk • <kbd>E</kbd> Catch/Raid</div>
+          <div>300 Storage • 350 Bag</div>
+          <div>3D Raid Bosses</div>
+          <div><kbd>P</kbd> Party • <kbd>I</kbd> Bag</div>
+        </div>
+        <div style="background:rgba(88,166,255,0.12);border:1px solid rgba(121,192,255,0.45);border-radius:10px;padding:10px;">
+          <strong style="color:#79c0ff;display:block;margin-bottom:6px;">RAIDEN STRIKE</strong>
+          <div><kbd>WASD</kbd> / <kbd>Mouse</kbd> Fly</div>
+          <div><kbd>Space</kbd> Smart Bomb</div>
+          <div>50+ Boss Levels</div>
+          <div><kbd>H</kbd> Hangar Upgrades</div>
+        </div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <strong style="font-size:11px;color:#f2cc60;display:block;margin-bottom:6px;">GAMES LEADERBOARD</strong>
+        <div id="start-leaderboard" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+        <button id="start-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#2ea043,#1f6f2e);color:#ffffff;">PLAY CATOV (EXTRACTION)</button>
+        <button id="start-br-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#1f6feb,#11489e);color:#ffffff;">PLAY BATTLE ROYALE 3D (99 BOTS)</button>
+        <button id="start-kart-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#d29922,#9e6e0a);color:#0b0e14;">PLAY KART 8 (3D RACING)</button>
+        <button id="start-gd-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#3fb950,#238636);color:#0b0e14;">PLAY GEOMETRY DASH LITE (7 LEVELS)</button>
+        <button id="start-ctf-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#da3633,#9e1f1d);color:#ffffff;">PLAY CAPTURE THE FLAG (3D BOTS)</button>
+        <button id="start-ek-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#f0883e,#bd561d);color:#0b0e14;">PLAY EXPLODING KITTENS: ANY DECK!!!</button>
+        <button id="start-pk-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#f2cc60,#c49a22);color:#0b0e14;">PLAY POKÉMON 3D GO &amp; RAIDS</button>
+        <button id="start-rd-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#58a6ff,#2b6cb0);color:#0b0e14;">PLAY RAIDEN (50+ BOSSES &amp; 2P CO-OP)</button>
+        <button id="start-tycoon-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#a371f7,#6e40c9);color:#ffffff;">PLAY THEME PARK TYCOON (2D)</button>
+        <button id="start-town-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#39c5cf,#1f6feb);color:#ffffff;">PLAY TOWNSCAPER+ (3D ISLAND)</button>
+        <button id="start-dino-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#56d364,#238636);color:#0b0e14;">PLAY DINO RUNNER+ (LEVELS &amp; BOOSTS)</button>
+        <button id="start-among-btn" class="primary-btn" style="margin:0;background:linear-gradient(135deg,#f85149,#9e1f1d);color:#ffffff;">PLAY AMONG US (CREWMATE / IMPOSTOR)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme Park Tycoon Root -->
+  <div id="tycoon-root" class="hidden" style="position:fixed;inset:0;z-index:25;background:#0d1117;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;"></div>
+
+  <!-- Townscaper+ Root -->
+  <div id="town-root" class="hidden" style="position:fixed;inset:0;z-index:25;background:#0d1117;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;"></div>
+
+  <!-- Dino Runner+ Root -->
+  <div id="dino-root" class="hidden" style="position:fixed;inset:0;z-index:25;background:#0d1117;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;"></div>
+
+  <!-- Among Us Root -->
+  <div id="among-root" class="hidden" style="position:fixed;inset:0;z-index:25;background:#0b0e14;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;"></div>
+
+  <!-- Teleporter Modal -->
+  <div id="teleporter-screen" class="overlay hidden">
+    <div class="panel">
+      <h2>BASE TELEPORTER</h2>
+      <p class="subtitle">Select an unlocked area to teleport to:</p>
+      <div id="teleporter-list" class="teleporter-list"></div>
+      <button id="close-tele-btn" class="secondary-btn">CANCEL</button>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="pause-screen" class="overlay hidden">
+    <div class="panel">
+      <h2>PAUSED</h2>
+      <button id="resume-btn" class="primary-btn">RESUME</button>
+      <button id="restart-pause-btn" class="secondary-btn">RESTART RUN</button>
+      <button id="pause-menu-btn" class="secondary-btn">BACK TO MENU</button>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="gameover-screen" class="overlay hidden">
+    <div class="panel">
+      <h2 class="danger">ELIMINATED</h2>
+      <div class="final-stats">
+        <div><span>Score</span><strong id="final-score">0</strong></div>
+        <div><span>Kills</span><strong id="final-kills">0</strong></div>
+        <div><span>Guns Found</span><strong id="final-guns">1 / 30</strong></div>
+        <div><span>Most Kills (Catov)</span><strong id="final-best">0</strong></div>
+      </div>
+      <button id="restart-btn" class="primary-btn">RESPAWN AT BASE</button>
+      <button id="gameover-menu-btn" class="secondary-btn">BACK TO MENU</button>
+    </div>
+  </div>
+
+  <!-- Global Live Chat (No Party Required) -->
+  <div id="global-chat-widget" style="position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:45;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;">
+    <button id="global-chat-toggle" type="button" class="tab-btn" style="pointer-events:auto;background:rgba(13,17,23,0.92);border:1px solid #58a6ff;color:#58a6ff;padding:6px 11px;border-radius:999px;font-weight:800;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,0.45);">💬 LIVE CHAT</button>
+    <div id="global-chat-panel" style="pointer-events:auto;width:250px;background:rgba(13,17,23,0.92);border:1px solid #30363d;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 28px rgba(0,0,0,0.55);backdrop-filter:blur(6px);">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:12px;color:#79c0ff;">💬 GLOBAL LIVE CHAT</strong>
+        <span style="font-size:10px;color:#3fb950;">● PUBLIC</span>
+      </div>
+      <div id="global-chat-list" style="height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;font-size:11px;background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:7px;"></div>
+      <div style="display:flex;gap:5px;">
+        <input id="global-chat-input" type="text" maxlength="160" placeholder="Say hi to everyone..." style="flex:1;min-width:0;padding:6px 8px;border-radius:7px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:12px;" />
+        <button id="global-chat-send" type="button" class="mini-btn" style="background:#1f6feb;color:#fff;border-color:#1f6feb;padding:6px 10px;">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
