@@ -97,14 +97,31 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       let room = rooms.get(roomId);
       if (!room) {
-        room = { hostId: body.hostId || "", game: body.game || "", state: null, actions: [], updatedAt: now };
+        room = { hostId: body.hostId || "", game: body.game || "", launchId: null, state: null, playerStates: {}, actions: [], updatedAt: now };
         rooms.set(roomId, room);
       }
       if (body.type === "launch") {
         room.hostId = body.hostId;
         room.game = body.game;
-        room.state = body.state || null;
+        room.launchId = body.launchId || String(now);
+        if (body.state !== undefined) room.state = body.state;
         room.actions = [];
+        room.updatedAt = now;
+      } else if (body.type === "menu") {
+        room.hostId = body.hostId || room.hostId;
+        room.game = null;
+        room.launchId = null;
+        if (body.state !== undefined) room.state = body.state;
+        room.updatedAt = now;
+      } else if (body.type === "pstate" && body.id) {
+        if (!room.playerStates) room.playerStates = {};
+        room.playerStates[body.id] = {
+          id: body.id,
+          name: String(body.name || "Player").slice(0, 20),
+          game: String(body.game || ""),
+          state: body.state || {},
+          ts: now,
+        };
         room.updatedAt = now;
       } else if (body.type === "state") {
         room.state = body.state;
@@ -121,11 +138,16 @@ const server = http.createServer(async (req, res) => {
 
     const room = rooms.get(roomId);
     const actions = room ? [...room.actions] : [];
+    if (room && room.playerStates) {
+      for (const [pid, ps] of Object.entries(room.playerStates)) {
+        if (now - (ps.ts || 0) > 6000) delete room.playerStates[pid];
+      }
+    }
     if (room && query.get("consume") === "1") {
       room.actions = [];
     }
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ room: room ? { hostId: room.hostId, game: room.game, state: room.state, actions } : null }));
+    res.end(JSON.stringify({ room: room ? { hostId: room.hostId, game: room.game, launchId: room.launchId || null, state: room.state, playerStates: room.playerStates || {}, actions } : null }));
     return;
   }
 

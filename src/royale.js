@@ -1,6 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
+import { createPartyPlayerSync, getPartyMembers } from "./lobby.js";
 import { WEAPONS } from "./weapons.js";
 
 const ISLAND_HALF = 2500; // 5000 x 5000 3D Island (~10x area)
@@ -105,7 +106,8 @@ export function startBattleRoyale({ onBackToMenu }) {
   const fmctx = fullMapCanvas.getContext("2d");
 
   const brSave = loadBrSave();
-  let teamSize = 1;
+  const initialPartyCount = getPartyMembers().length;
+  let teamSize = initialPartyCount > 0 ? Math.min(4, 1 + initialPartyCount) : 1;
   let selectedSprite = null;
   let selectedSpriteRarity = null;
   if (brSave.equippedKey && brSave.owned[brSave.equippedKey] && !brSave.owned[brSave.equippedKey].dropped) {
@@ -1089,8 +1091,12 @@ export function startBattleRoyale({ onBackToMenu }) {
   document.addEventListener("pointerlockchange", onPointerLockChange);
   window.addEventListener("resize", onResize);
 
-  function cleanup() {
+  let cleanedUp = false;
+  function cleanup(silent = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
     running = false;
+    brSync.destroy();
     if (document.pointerLockElement === renderer.domElement) {
       document.exitPointerLock?.();
     }
@@ -1104,6 +1110,7 @@ export function startBattleRoyale({ onBackToMenu }) {
     window.removeEventListener("resize", onResize);
     renderer.dispose();
     container.classList.add("hidden");
+    container.innerHTML = "";
     brHud.classList.add("hidden");
     lobbyModal.classList.add("hidden");
     mapModal.classList.add("hidden");
@@ -1112,9 +1119,9 @@ export function startBattleRoyale({ onBackToMenu }) {
     dropBtn.onclick = null;
     lobbyCancelBtn.onclick = null;
     canvas2d.classList.remove("hidden");
-    onBackToMenu();
+    if (!silent) onBackToMenu();
   }
-  exitBtn.onclick = cleanup;
+  exitBtn.onclick = () => cleanup(false);
 
   function setMapOpen(open) {
     mapOpen = open;
@@ -1127,13 +1134,14 @@ export function startBattleRoyale({ onBackToMenu }) {
   }
   mapBtn.onclick = () => setMapOpen(!mapOpen);
   mapCloseBtn.onclick = () => setMapOpen(false);
-  lobbyCancelBtn.onclick = cleanup;
+  lobbyCancelBtn.onclick = () => cleanup(false);
 
   function renderLobbyUI() {
     if (lobbyXpEl) lobbyXpEl.textContent = `XP: ${brSave.xp}`;
     if (teamBtnsWrap) {
       teamBtnsWrap.querySelectorAll("[data-size]").forEach((btn) => {
         const sz = Number(btn.dataset.size);
+        btn.classList.toggle("active", sz === teamSize);
         btn.style.outline = sz === teamSize ? "2px solid #f2cc60" : "none";
         btn.style.background = sz === teamSize ? "#2ea043" : "";
       });
@@ -1210,25 +1218,31 @@ export function startBattleRoyale({ onBackToMenu }) {
   renderLobbyUI();
   if (lobbyModal) lobbyModal.classList.remove("hidden");
 
+  function startMatchDrop() {
+    matchStarted = true;
+    if (lobbyModal) lobbyModal.classList.add("hidden");
+    const aiAlliesNeeded = Math.max(0, teamSize - 1 - getPartyMembers().length);
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
+      if (i < aiAlliesNeeded) {
+        b.isAlly = true;
+        b.teamId = "player_team";
+        b.name = `ALLY_${i + 1}`;
+        b.dropProgress = 0.42;
+        b.mesh.traverse((c) => {
+          if (c.isMesh && c.material && c.material.color) c.material.color.setHex(0x3fb950);
+        });
+      } else {
+        b.isAlly = false;
+        b.teamId = `squad_${Math.floor((i - aiAlliesNeeded) / teamSize)}`;
+      }
+    }
+  }
+
   if (dropBtn) {
     dropBtn.onclick = () => {
-      matchStarted = true;
-      if (lobbyModal) lobbyModal.classList.add("hidden");
-      for (let i = 0; i < bots.length; i++) {
-        const b = bots[i];
-        if (i < teamSize - 1) {
-          b.isAlly = true;
-          b.teamId = "player_team";
-          b.name = `ALLY_${i + 1}`;
-          b.dropProgress = 0.42;
-          b.mesh.traverse((c) => {
-            if (c.isMesh && c.material && c.material.color) c.material.color.setHex(0x3fb950);
-          });
-        } else {
-          b.isAlly = false;
-          b.teamId = `squad_${Math.floor((i - (teamSize - 1)) / teamSize)}`;
-        }
-      }
+      startMatchDrop();
+      brSync.sendState({ x: player.x, y: player.y, z: player.z, yaw: player.yaw, dead: false, matchStarted: true, teamSize });
     };
   }
 
@@ -1242,12 +1256,47 @@ export function startBattleRoyale({ onBackToMenu }) {
   }
 
   let prev = performance.now();
+  const brSync = createPartyPlayerSync("royale");
+  const brRemoteMeshes = new Map();
+
+  function makeBrNameSprite(text) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(13, 17, 23, 0.78)";
+    g.beginPath();
+    g.roundRect(12, 10, 232, 44, 14);
+    g.fill();
+    g.strokeStyle = "#56d364";
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 26px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(text || "Player").slice(0, 16), 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.scale.set(5.0, 1.25, 1);
+    sp.position.set(0, 4.4, 0);
+    return sp;
+  }
+
   function animate(now) {
     if (!running) return;
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
 
     if (!matchStarted) {
+      brSync.sendState({ x: player.x, y: player.y, z: player.z, yaw: player.yaw, dead: false, matchStarted: false, teamSize });
+      for (const rp of brSync.getRemotePlayers()) {
+        if (rp.matchStarted) {
+          if (rp.teamSize) teamSize = rp.teamSize;
+          startMatchDrop();
+          break;
+        }
+      }
       camera.position.set(bus.x - 18, bus.y + 12, bus.z - 18);
       camera.lookAt(0, 20, 0);
       renderer.render(scene, camera);
@@ -1256,6 +1305,36 @@ export function startBattleRoyale({ onBackToMenu }) {
     }
 
     if (bannerTimer > 0) bannerTimer -= dt;
+
+    brSync.sendState({ x: player.x, y: player.y, z: player.z, yaw: player.yaw, dead: player.hp <= 0, matchStarted: true, teamSize });
+    const activeBrIds = new Set();
+    for (const rp of brSync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.z)) continue;
+      activeBrIds.add(rp.id);
+      let entry = brRemoteMeshes.get(rp.id);
+      if (!entry) {
+        const grp = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.85, 1.5, 4, 8),
+          new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x0e4429, emissiveIntensity: 0.45 })
+        );
+        body.position.y = 1.6;
+        grp.add(body);
+        grp.add(makeBrNameSprite(rp.name));
+        scene.add(grp);
+        entry = { grp };
+        brRemoteMeshes.set(rp.id, entry);
+      }
+      entry.grp.visible = !rp.dead;
+      entry.grp.position.set(rp.x, Number.isFinite(rp.y) ? rp.y : 0, rp.z);
+      entry.grp.rotation.y = Number.isFinite(rp.yaw) ? rp.yaw : 0;
+    }
+    for (const [id, entry] of brRemoteMeshes.entries()) {
+      if (!activeBrIds.has(id)) {
+        scene.remove(entry.grp);
+        brRemoteMeshes.delete(id);
+      }
+    }
 
     // Storm Phase (stops during 'waiting', shrinks during 'shrinking')
     storm.timer -= dt;
@@ -2199,4 +2278,5 @@ export function startBattleRoyale({ onBackToMenu }) {
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
+  return () => cleanup(true);
 }

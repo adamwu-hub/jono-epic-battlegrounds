@@ -1,6 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 const STORAGE_COINS_KEY = "eb_ctf_coins_v1";
 const STORAGE_UNLOCKS_KEY = "eb_ctf_unlocks_v1";
@@ -135,9 +136,9 @@ export const CTF_GUNS = [
   },
 ];
 
-// Huge 3D Arena: X in [-190, 190] (380 units), Z in [-100, 100] (200 units)
-const HALF_X = 190;
-const HALF_Z = 100;
+// Huge 3D Arena: X in [-320, 320] (640 units), Z in [-175, 175] (350 units)
+const HALF_X = 320;
+const HALF_Z = 175;
 const WIN_SCORE = 3;
 const SHIELD_MAX = 80;
 const SHIELD_COOLDOWN_SEC = 8.0;
@@ -218,11 +219,12 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   lavaLight.position.set(0, 10, 0);
   scene.add(lavaLight);
 
-  // World Geometry: Walls (blocking boxes) & Platforms (jumpable surfaces)
+  // World Geometry: Walls (blocking boxes), Tunnel Walls, & Platforms (jumpable surfaces)
   const walls = []; // { minX, maxX, minZ, maxZ, topY }
+  const tunnelWalls = []; // active only when entity.y < -1.0
   const platforms = []; // { minX, maxX, minZ, maxZ, topY }
 
-  function addBox(x, y, z, w, h, d, color, emissive = 0x000000, isPlatform = false) {
+  function addBox(x, y, z, w, h, d, color, emissive = 0x000000, isPlatform = false, isTunnelWall = false) {
     const mat = new THREE.MeshStandardMaterial({
       color,
       emissive,
@@ -240,128 +242,236 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       maxZ: z + d / 2,
       topY: y + h,
     };
-    if (isPlatform) platforms.push(box);
+    if (isTunnelWall) tunnelWalls.push(box);
+    else if (isPlatform) platforms.push(box);
     else walls.push(box);
     return mesh;
   }
 
-  // Main Ground Floor (Blue Side & Red Side; center X=[-46, 46], Z=[-76, 76] is Lava Pit!)
+  function addFloorPlane(x, z, w, d, mat, y = 0) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  // Main Ground Floor (Blue Side X=[-320,-64], Red Side X=[64,320]; cut-outs at X=±[70..115], Z=[-10..10] for Underground Tunnel!)
   const floorMatBlue = new THREE.MeshStandardMaterial({ color: 0x132038, roughness: 0.9 });
   const floorMatRed = new THREE.MeshStandardMaterial({ color: 0x2b141c, roughness: 0.9 });
   const floorMatBridge = new THREE.MeshStandardMaterial({ color: 0x222a3a, roughness: 0.8 });
 
-  const blueFloor = new THREE.Mesh(new THREE.PlaneGeometry(144, 200), floorMatBlue);
-  blueFloor.rotation.x = -Math.PI / 2;
-  blueFloor.position.set(-118, 0, 0);
-  scene.add(blueFloor);
+  // Blue Side around tunnel entrance (tunnel hole X in [-115, -70], Z in [-10, 10])
+  addFloorPlane(-217.5, 0, 205, 350, floorMatBlue); // X: -320 to -115
+  addFloorPlane(-67, 0, 6, 350, floorMatBlue); // X: -70 to -64
+  addFloorPlane(-92.5, -92.5, 45, 165, floorMatBlue); // Z: -175 to -10
+  addFloorPlane(-92.5, 92.5, 45, 165, floorMatBlue); // Z: 10 to 175
 
-  const redFloor = new THREE.Mesh(new THREE.PlaneGeometry(144, 200), floorMatRed);
-  redFloor.rotation.x = -Math.PI / 2;
-  redFloor.position.set(118, 0, 0);
-  scene.add(redFloor);
+  // Red Side around tunnel entrance (tunnel hole X in [70, 115], Z in [-10, 10])
+  addFloorPlane(217.5, 0, 205, 350, floorMatRed); // X: 115 to 320
+  addFloorPlane(67, 0, 6, 350, floorMatRed); // X: 64 to 70
+  addFloorPlane(92.5, -92.5, 45, 165, floorMatRed); // Z: -175 to -10
+  addFloorPlane(92.5, 92.5, 45, 165, floorMatRed); // Z: 10 to 175
 
-  // Side flank bridges around lava (Z in [-100, -76] and [76, 100])
-  for (const bz of [-88, 88]) {
-    const bridge = new THREE.Mesh(new THREE.PlaneGeometry(92, 24), floorMatBridge);
-    bridge.rotation.x = -Math.PI / 2;
-    bridge.position.set(0, 0, bz);
-    scene.add(bridge);
+  // Side flank bridges around lava (Z in [-175, -125] and [125, 175])
+  for (const bz of [-150, 150]) {
+    addFloorPlane(0, bz, 128, 50, floorMatBridge);
   }
 
-  // Lava Pit in midfield (X in [-46, 46], Z in [-76, 76])
+  // Lava Pit in midfield (X in [-64, 64], Z in [-125, 125])
   const lavaMat = new THREE.MeshStandardMaterial({
     color: 0xff4500,
     emissive: 0xff3300,
     emissiveIntensity: 1.4,
     roughness: 0.4,
   });
-  const lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(92, 152), lavaMat);
-  lavaMesh.rotation.x = -Math.PI / 2;
-  lavaMesh.position.set(0, -0.35, 0);
-  scene.add(lavaMesh);
+  addFloorPlane(0, 0, 128, 250, lavaMat, -0.35);
+
+  // === UNDERGROUND TUNNEL (Underneath the Lava Pit at Y = -12) ===
+  const tunnelFloorMat = new THREE.MeshStandardMaterial({ color: 0x162235, roughness: 0.85 });
+  addFloorPlane(0, 0, 230, 22, tunnelFloorMat, -12);
+  // Tunnel Ceiling (visual roof sealing under lava; not in tunnelWalls so players at Y=-12 walk freely underneath)
+  const tunnelCeiling = new THREE.Mesh(
+    new THREE.BoxGeometry(144, 1.5, 22),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x091326, roughness: 0.85 })
+  );
+  tunnelCeiling.position.set(0, -3.75, 0);
+  scene.add(tunnelCeiling);
+  // Tunnel Side Walls
+  addBox(0, -12, -10.5, 230, 12, 1.5, 0x1e293b, 0x082032, false, true);
+  addBox(0, -12, 10.5, 230, 12, 1.5, 0x1e293b, 0x082032, false, true);
+  // Glowing Tunnel Lights
+  for (let tx = -75; tx <= 75; tx += 30) {
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 0.35, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x39c5cf, emissiveIntensity: 1.5 })
+    );
+    strip.position.set(tx, -4.7, 0);
+    scene.add(strip);
+    const tl = new THREE.PointLight(0x39c5cf, 1.1, 36);
+    tl.position.set(tx, -6, 0);
+    scene.add(tl);
+  }
+  // Stepped Tunnel Entry Ramps (Blue X=-115..-70, Red X=70..115)
+  const rampSteps = 10;
+  for (let i = 0; i < rampSteps; i++) {
+    const t = i / (rampSteps - 1);
+    const stepY = -12 * t;
+    const bx = -113 + i * 4.2;
+    const rx = 113 - i * 4.2;
+    addBox(bx, stepY - 0.8, 0, 4.6, 0.8, 19, 0x26354d, 0x0a1c30, true);
+    addBox(rx, stepY - 0.8, 0, 4.6, 0.8, 19, 0x4d2635, 0x300a1c, true);
+  }
 
   // Outer Arena Boundary Walls
-  addBox(0, 0, -HALF_Z - 2, HALF_X * 2 + 8, 12, 4, 0x1f2937);
-  addBox(0, 0, HALF_Z + 2, HALF_X * 2 + 8, 12, 4, 0x1f2937);
-  addBox(-HALF_X - 2, 0, 0, 4, 12, HALF_Z * 2 + 8, 0x1f2937);
-  addBox(HALF_X + 2, 0, 0, 4, 12, HALF_Z * 2 + 8, 0x1f2937);
+  addBox(0, 0, -HALF_Z - 2, HALF_X * 2 + 8, 14, 4, 0x1f2937);
+  addBox(0, 0, HALF_Z + 2, HALF_X * 2 + 8, 14, 4, 0x1f2937);
+  addBox(-HALF_X - 2, 0, 0, 4, 14, HALF_Z * 2 + 8, 0x1f2937);
+  addBox(HALF_X + 2, 0, 0, 4, 14, HALF_Z * 2 + 8, 0x1f2937);
 
   // === MAZE ON BOTH SIDES OF THE MAP ===
-  // Symmetrical 3D Maze walls on Blue side (X: -145..-58) & Red side (X: 58..145)
   const mazeSegments = [
     // Inner maze ring near bases
-    { x: -142, z: -38, w: 6, d: 52 },
-    { x: -142, z: 38, w: 6, d: 52 },
-    { x: -120, z: 0, w: 6, d: 56 },
-    { x: -122, z: -64, w: 40, d: 6 },
-    { x: -122, z: 64, w: 40, d: 6 },
+    { x: -245, z: -55, w: 7, d: 78 },
+    { x: -245, z: 55, w: 7, d: 78 },
+    { x: -210, z: 0, w: 7, d: 88 },
+    { x: -215, z: -108, w: 68, d: 7 },
+    { x: -215, z: 108, w: 68, d: 7 },
     // Mid maze corridors
-    { x: -98, z: -32, w: 34, d: 6 },
-    { x: -98, z: 32, w: 34, d: 6 },
-    { x: -94, z: -76, w: 6, d: 34 },
-    { x: -94, z: 76, w: 6, d: 34 },
-    { x: -72, z: 0, w: 6, d: 44 },
-    { x: -72, z: -56, w: 6, d: 32 },
-    { x: -72, z: 56, w: 6, d: 32 },
+    { x: -165, z: -55, w: 54, d: 7 },
+    { x: -165, z: 55, w: 54, d: 7 },
+    { x: -158, z: -125, w: 7, d: 54 },
+    { x: -158, z: 125, w: 7, d: 54 },
+    { x: -130, z: 0, w: 7, d: 62 },
+    { x: -96, z: -84, w: 7, d: 54 },
+    { x: -96, z: 84, w: 7, d: 54 },
+    { x: -78, z: -38, w: 7, d: 34 },
+    { x: -78, z: 38, w: 7, d: 34 },
   ];
 
   for (const m of mazeSegments) {
-    // Blue Maze
-    addBox(m.x, 0, m.z, m.w, 7.5, m.d, 0x1e2d4a, 0x081630);
-    // Mirrored Red Maze
-    addBox(-m.x, 0, m.z, m.w, 7.5, m.d, 0x421e28, 0x260810);
+    addBox(m.x, 0, m.z, m.w, 8.5, m.d, 0x1e2d4a, 0x081630);
+    addBox(-m.x, 0, m.z, m.w, 8.5, m.d, 0x421e28, 0x260810);
   }
 
   // === LAVA OBSTACLE COURSE (Stepping Stones & Jump Platforms) ===
   const lavaCourse = [
-    // Center Parkour Route (requires jumping across gaps!)
-    { x: -36, y: 0.4, z: 0, w: 10, h: 0.8, d: 12 },
-    { x: -20, y: 1.1, z: -10, w: 9, h: 0.9, d: 10 },
-    { x: -5, y: 1.8, z: 4, w: 10, h: 1.0, d: 11 },
-    { x: 10, y: 1.4, z: -8, w: 9, h: 0.9, d: 10 },
-    { x: 24, y: 0.9, z: 6, w: 9, h: 0.9, d: 10 },
-    { x: 37, y: 0.4, z: 0, w: 10, h: 0.8, d: 12 },
+    // Center Parkour Route
+    { x: -50, y: 0.4, z: 0, w: 11, h: 0.8, d: 13 },
+    { x: -32, y: 1.1, z: -12, w: 10, h: 0.9, d: 11 },
+    { x: -12, y: 1.8, z: 6, w: 11, h: 1.0, d: 12 },
+    { x: 12, y: 1.8, z: -8, w: 11, h: 1.0, d: 12 },
+    { x: 32, y: 1.1, z: 10, w: 10, h: 0.9, d: 11 },
+    { x: 50, y: 0.4, z: 0, w: 11, h: 0.8, d: 13 },
 
     // North Lava Obstacle Route
-    { x: -34, y: 0.5, z: -48, w: 10, h: 0.8, d: 10 },
-    { x: -17, y: 1.2, z: -56, w: 9, h: 0.8, d: 10 },
-    { x: 0, y: 1.7, z: -46, w: 11, h: 0.9, d: 11 },
-    { x: 17, y: 1.2, z: -56, w: 9, h: 0.8, d: 10 },
-    { x: 34, y: 0.5, z: -48, w: 10, h: 0.8, d: 10 },
+    { x: -48, y: 0.5, z: -80, w: 11, h: 0.8, d: 11 },
+    { x: -24, y: 1.2, z: -92, w: 10, h: 0.8, d: 11 },
+    { x: 0, y: 1.7, z: -78, w: 12, h: 0.9, d: 12 },
+    { x: 24, y: 1.2, z: -92, w: 10, h: 0.8, d: 11 },
+    { x: 48, y: 0.5, z: -80, w: 11, h: 0.8, d: 11 },
 
     // South Lava Obstacle Route
-    { x: -34, y: 0.5, z: 48, w: 10, h: 0.8, d: 10 },
-    { x: -17, y: 1.2, z: 56, w: 9, h: 0.8, d: 10 },
-    { x: 0, y: 1.7, z: 46, w: 11, h: 0.9, d: 11 },
-    { x: 17, y: 1.2, z: 56, w: 9, h: 0.8, d: 10 },
-    { x: 34, y: 0.5, z: 48, w: 10, h: 0.8, d: 10 },
+    { x: -48, y: 0.5, z: 80, w: 11, h: 0.8, d: 11 },
+    { x: -24, y: 1.2, z: 92, w: 10, h: 0.8, d: 11 },
+    { x: 0, y: 1.7, z: 78, w: 12, h: 0.9, d: 12 },
+    { x: 24, y: 1.2, z: 92, w: 10, h: 0.8, d: 11 },
+    { x: 48, y: 0.5, z: 80, w: 11, h: 0.8, d: 11 },
   ];
 
   for (const p of lavaCourse) {
     addBox(p.x, p.y - p.h, p.z, p.w, p.h, p.d, 0x3b4252, 0x141820, true);
   }
 
-  // Boost Pads on the 2 Flank Bridges
+  // === SKY OBBY (Wide, Easy-to-Jump High-Altitude Parkour at Y = 20..27.5, Z = -45) ===
+  const skyObbyPlatforms = [
+    { x: -155, y: 20, z: -45, w: 20, h: 1.2, d: 18, col: 0x38bdf8, em: 0x0c4a6e },
+    { x: -130, y: 21.5, z: -42, w: 15, h: 1.2, d: 15, col: 0xa78bfa, em: 0x3b0764 },
+    { x: -105, y: 23, z: -48, w: 15, h: 1.2, d: 15, col: 0xf472b6, em: 0x500724 },
+    { x: -80, y: 24.5, z: -43, w: 15, h: 1.2, d: 15, col: 0x38bdf8, em: 0x0c4a6e },
+    { x: -52, y: 26, z: -47, w: 16, h: 1.2, d: 16, col: 0xfbbf24, em: 0x78350f },
+    { x: -30, y: 26.8, z: -45, w: 15, h: 1.2, d: 16, col: 0x38bdf8, em: 0x0c4a6e },
+    { x: 0, y: 27.5, z: -45, w: 32, h: 1.5, d: 24, col: 0xf2cc60, em: 0x9e6e0a }, // Crown Platform!
+    { x: 30, y: 26.8, z: -45, w: 15, h: 1.2, d: 16, col: 0x38bdf8, em: 0x0c4a6e },
+    { x: 52, y: 26, z: -47, w: 16, h: 1.2, d: 16, col: 0xfbbf24, em: 0x78350f },
+    { x: 80, y: 24.5, z: -43, w: 15, h: 1.2, d: 15, col: 0x38bdf8, em: 0x0c4a6e },
+    { x: 105, y: 23, z: -48, w: 15, h: 1.2, d: 15, col: 0xf472b6, em: 0x500724 },
+    { x: 130, y: 21.5, z: -42, w: 15, h: 1.2, d: 15, col: 0xa78bfa, em: 0x3b0764 },
+    { x: 155, y: 20, z: -45, w: 20, h: 1.2, d: 18, col: 0x38bdf8, em: 0x0c4a6e },
+  ];
+  for (const sp of skyObbyPlatforms) {
+    addBox(sp.x, sp.y - sp.h, sp.z, sp.w, sp.h, sp.d, sp.col, sp.em, true);
+  }
+
+  // === ZIPLINES (Press E near any Zipline Tower to ride!) ===
+  const ziplines = [
+    { start: { x: -165, y: 2.2, z: -145 }, end: { x: 165, y: 2.2, z: -145 }, color: 0x39c5cf, label: "NORTH FLANK ZIPLINE" },
+    { start: { x: -165, y: 2.2, z: 145 }, end: { x: 165, y: 2.2, z: 145 }, color: 0x39c5cf, label: "SOUTH FLANK ZIPLINE" },
+    { start: { x: -260, y: 2.2, z: -45 }, end: { x: -150, y: 21.5, z: -45 }, color: 0xf2cc60, label: "BLUE -> SKY OBBY ZIPLINE" },
+    { start: { x: 260, y: 2.2, z: -45 }, end: { x: 150, y: 21.5, z: -45 }, color: 0xf2cc60, label: "RED -> SKY OBBY ZIPLINE" },
+  ];
+  for (const zl of ziplines) {
+    for (const pt of [zl.start, zl.end]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.6, 0.9, 4.5, 10),
+        new THREE.MeshStandardMaterial({ color: 0x475569, emissive: zl.color, emissiveIntensity: 0.35 })
+      );
+      post.position.set(pt.x, pt.y - 0.5, pt.z);
+      scene.add(post);
+      const beacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.9),
+        new THREE.MeshStandardMaterial({ color: zl.color, emissive: zl.color, emissiveIntensity: 1.2 })
+      );
+      beacon.position.set(pt.x, pt.y + 2.2, pt.z);
+      scene.add(beacon);
+    }
+    const pA = new THREE.Vector3(zl.start.x, zl.start.y + 1.4, zl.start.z);
+    const pB = new THREE.Vector3(zl.end.x, zl.end.y + 1.4, zl.end.z);
+    const len = pA.distanceTo(pB);
+    const cable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, len, 8),
+      new THREE.MeshStandardMaterial({ color: zl.color, emissive: zl.color, emissiveIntensity: 0.9 })
+    );
+    cable.position.copy(pA).add(pB).multiplyScalar(0.5);
+    cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
+    scene.add(cable);
+  }
+
+  // Boost Pads (Flanks + Sky Obby Launchers)
   const boostPads = [
-    { x: 0, z: -88, r: 4.5 },
-    { x: 0, z: 88, r: 4.5 },
+    { x: 0, z: -150, r: 5.5, vy: 0 },
+    { x: 0, z: 150, r: 5.5, vy: 0 },
+    { x: -165, z: -45, r: 5.0, vy: 32 },
+    { x: 165, z: -45, r: 5.0, vy: 32 },
   ];
   for (const bp of boostPads) {
     const padMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.2, 4.5, 0.3, 20),
-      new THREE.MeshStandardMaterial({ color: 0x3fb950, emissive: 0x2ea043, emissiveIntensity: 0.9 })
+      new THREE.CylinderGeometry(bp.r - 0.3, bp.r, 0.35, 20),
+      new THREE.MeshStandardMaterial({
+        color: bp.vy > 0 ? 0xa371f7 : 0x3fb950,
+        emissive: bp.vy > 0 ? 0x6e40c9 : 0x2ea043,
+        emissiveIntensity: 0.95,
+      })
     );
-    padMesh.position.set(bp.x, 0.15, bp.z);
+    padMesh.position.set(bp.x, 0.18, bp.z);
     scene.add(padMesh);
   }
 
-  // Pickups (Medkits & Bonus Coins on elevated lava platforms + flanks)
+  // Pickups (Medkits & Bonus Coins on lava platforms, flanks, underground tunnel, & Sky Obby!)
   const pickups = [
-    { x: 0, y: 2.6, z: -46, kind: "medkit", active: true, timer: 0 },
-    { x: 0, y: 2.6, z: 46, kind: "medkit", active: true, timer: 0 },
-    { x: -5, y: 2.8, z: 4, kind: "coins", active: true, timer: 0 },
-    { x: 0, y: 1.0, z: -88, kind: "coins", active: true, timer: 0 },
-    { x: 0, y: 1.0, z: 88, kind: "coins", active: true, timer: 0 },
+    { x: 0, y: 2.6, z: -78, kind: "medkit", active: true, timer: 0 },
+    { x: 0, y: 2.6, z: 78, kind: "medkit", active: true, timer: 0 },
+    { x: -12, y: 2.8, z: 6, kind: "coins", active: true, timer: 0 },
+    { x: 0, y: 1.0, z: -150, kind: "coins", active: true, timer: 0 },
+    { x: 0, y: 1.0, z: 150, kind: "coins", active: true, timer: 0 },
+    // Underground Tunnel Loot
+    { x: 0, y: -11.0, z: 0, kind: "medkit", active: true, timer: 0 },
+    { x: -24, y: -11.0, z: 0, kind: "coins", active: true, timer: 0 },
+    { x: 24, y: -11.0, z: 0, kind: "coins", active: true, timer: 0 },
+    // Sky Obby Crown Platform Mega Loot
+    { x: 0, y: 28.7, z: -45, kind: "coins", active: true, timer: 0 },
+    { x: -5, y: 28.7, z: -45, kind: "medkit", active: true, timer: 0 },
+    { x: 5, y: 28.7, z: -45, kind: "coins", active: true, timer: 0 },
   ];
   for (const p of pickups) {
     const geo = p.kind === "medkit" ? new THREE.BoxGeometry(1.8, 1.8, 1.8) : new THREE.OctahedronGeometry(1.3);
@@ -376,8 +486,8 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   }
 
   // Team Bases & Flags
-  const blueBase = { x: -168, z: 0 };
-  const redBase = { x: 168, z: 0 };
+  const blueBase = { x: -285, z: 0 };
+  const redBase = { x: 285, z: 0 };
 
   function makeBasePad(x, z, colorHex) {
     const ring = new THREE.Mesh(
@@ -703,7 +813,8 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   function resolveWallsXZ(entity) {
     entity.x = clamp(entity.x, -HALF_X + entity.r, HALF_X - entity.r);
     entity.z = clamp(entity.z, -HALF_Z + entity.r, HALF_Z - entity.r);
-    for (const w of walls) {
+    const activeWalls = entity.y < -1.0 ? [...walls, ...tunnelWalls] : walls;
+    for (const w of activeWalls) {
       if (entity.y >= w.topY - 0.3) continue;
       const cx = clamp(entity.x, w.minX, w.maxX);
       const cz = clamp(entity.z, w.minZ, w.maxZ);
@@ -724,8 +835,10 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   }
 
   function getSupportY(x, z, curY) {
-    const inLavaPit = x > -46 && x < 46 && z > -76 && z < 76;
-    let bestY = inLavaPit ? -0.35 : 0;
+    const inTunnelEntrance = ((x >= -115 && x <= -70) || (x >= 70 && x <= 115)) && z >= -10 && z <= 10;
+    const inTunnelMiddle = x > -70 && x < 70 && z >= -10 && z <= 10;
+    const inLavaPit = x > -64 && x < 64 && z > -125 && z < 125;
+    let bestY = inTunnelEntrance || (inTunnelMiddle && curY < -1.5) ? -12 : inLavaPit ? -0.35 : 0;
     for (const p of platforms) {
       if (x >= p.minX - 0.7 && x <= p.maxX + 0.7 && z >= p.minZ - 0.7 && z <= p.maxZ + 0.7) {
         if (curY >= p.topY - 0.9 && p.topY > bestY) {
@@ -769,6 +882,7 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   function eliminateFighter(victim, killer) {
     if (victim.dead) return;
     victim.dead = true;
+    victim.zipline = null;
     victim.respawnTimer = 3.5;
     victim.shieldActive = false;
     if (victim.mesh) victim.mesh.visible = false;
@@ -920,15 +1034,17 @@ export function startCaptureTheFlag({ onBackToMenu }) {
 
     bot.laneTimer -= dt;
     if (bot.laneTimer <= 0) {
-      bot.laneTimer = 5 + Math.random() * 5;
-      bot.lane = ["top", "mid", "bottom"][Math.floor(Math.random() * 3)];
+      bot.laneTimer = 6 + Math.random() * 6;
+      const lanes = ["top", "bottom", "tunnel", "sky"];
+      bot.lane = lanes[Math.floor(Math.random() * lanes.length)];
     }
 
     if (Math.hypot(bot.x - bot.lastX, bot.z - bot.lastZ) < 1.5 * dt) {
       bot.stuckTimer += dt;
-      if (bot.stuckTimer > 0.6) {
+      if (bot.stuckTimer > 1.2) {
         bot.strafeDir = -bot.strafeDir;
-        bot.lane = ["top", "mid", "bottom"][Math.floor(Math.random() * 3)];
+        const lanes = ["top", "bottom", "tunnel", "sky"];
+        bot.lane = lanes[Math.floor(Math.random() * lanes.length)];
         bot.stuckTimer = 0;
       }
     } else {
@@ -937,19 +1053,19 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     bot.lastX = bot.x;
     bot.lastZ = bot.z;
 
-    const laneZ = bot.lane === "top" ? -88 : bot.lane === "bottom" ? 88 : 0;
+    const laneZ = bot.lane === "top" ? -150 : bot.lane === "bottom" ? 150 : bot.lane === "sky" ? -45 : 0;
     const carryingEnemy = enemyFlag.carrier === bot;
 
     let tx = homeBase.x;
     let tz = homeBase.z;
 
     if (carryingEnemy) {
-      const pastMid = bot.team === "blue" ? bot.x < -55 : bot.x > 55;
+      const pastMid = bot.team === "blue" ? bot.x < -125 : bot.x > 125;
       if (pastMid) {
         tx = homeBase.x;
         tz = homeBase.z;
       } else {
-        tx = bot.team === "blue" ? -62 : 62;
+        tx = bot.team === "blue" ? -130 : 130;
         tz = laneZ;
       }
     } else if (ownFlag.state === "dropped") {
@@ -959,15 +1075,21 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       tx = ownFlag.carrier.x;
       tz = ownFlag.carrier.z;
     } else if (bot.role === "defender") {
-      tx = homeBase.x + (bot.team === "blue" ? 26 : -26);
-      tz = Math.sin(performance.now() * 0.0012 + (bot.id.charCodeAt(2) || 0)) * 28;
+      tx = homeBase.x + (bot.team === "blue" ? 36 : -36);
+      tz = Math.sin(performance.now() * 0.0012 + (bot.id.charCodeAt(2) || 0)) * 34;
     } else if (enemyFlag.state !== "carried") {
-      const nearEnemy = bot.team === "blue" ? bot.x > 65 : bot.x < -65;
+      const nearEnemy = bot.team === "blue" ? bot.x > 125 : bot.x < -125;
       if (nearEnemy) {
         tx = enemyFlag.x;
         tz = enemyFlag.z;
+      } else if (bot.lane === "sky" && bot.y < 15) {
+        tx = bot.team === "blue" ? -165 : 165;
+        tz = -45;
+      } else if (bot.lane === "sky" && bot.y >= 15 && Math.abs(bot.x) > 15) {
+        tx = 0;
+        tz = -45;
       } else {
-        tx = bot.team === "blue" ? 72 : -72;
+        tx = bot.team === "blue" ? 130 : -130;
         tz = laneZ;
       }
     } else if (enemyFlag.carrier) {
@@ -1026,12 +1148,13 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       bot.yaw = Math.atan2(-mx, -mz);
     }
 
-    // Jump automatically when approaching lava pit or a platform edge!
+    // Jump automatically when approaching lava pit or a platform edge (unless walking down into the tunnel!)
     const nextX = bot.x + mx * 3.5;
     const nextZ = bot.z + mz * 3.5;
     const nextSupport = getSupportY(nextX, nextZ, bot.y);
-    if (bot.onGround && nextSupport < bot.y - 0.2) {
-      bot.vy = 13.8;
+    const goingIntoTunnel = Math.abs(nextZ) <= 10.5 && Math.abs(nextX) <= 116 && bot.lane === "tunnel";
+    if (bot.onGround && nextSupport < bot.y - 0.2 && !goingIntoTunnel) {
+      bot.vy = 14.2;
       bot.onGround = false;
     }
 
@@ -1047,6 +1170,34 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   let mouseDownLeft = false;
   let mouseDownRight = false;
 
+  const ctfSync = createPartyPlayerSync("ctf");
+  const remoteMeshes = new Map();
+
+  function makeNameSprite(text) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(13, 17, 23, 0.78)";
+    g.beginPath();
+    g.roundRect(12, 10, 232, 44, 14);
+    g.fill();
+    g.strokeStyle = "#56d364";
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 26px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(text || "Player").slice(0, 16), 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(4.5, 1.15, 1);
+    sp.position.set(0, 4.3, 0);
+    return sp;
+  }
+
   function update(dt) {
     if (matchOver || armoryOpen) return;
 
@@ -1059,9 +1210,46 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     recoilKick = Math.max(0, recoilKick - dt * 1.2);
     gunPivot.position.z = -0.55 + recoilKick;
 
+    // Sync remote party players in 3D + floating username tags
+    ctfSync.sendState({ x: player.x, y: player.y, z: player.z, yaw: player.yaw, dead: player.dead });
+    const activeRemoteIds = new Set();
+    for (const rp of ctfSync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.z)) continue;
+      activeRemoteIds.add(rp.id);
+      let entry = remoteMeshes.get(rp.id);
+      if (!entry) {
+        const grp = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.9, 1.5, 4, 8),
+          new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x0e4429, emissiveIntensity: 0.45 })
+        );
+        body.position.y = 1.65;
+        grp.add(body);
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 0.45, 0.6),
+          new THREE.MeshStandardMaterial({ color: 0xf2cc60, emissive: 0xd29922, emissiveIntensity: 0.6 })
+        );
+        visor.position.set(0, 2.35, -0.65);
+        grp.add(visor);
+        grp.add(makeNameSprite(rp.name));
+        scene.add(grp);
+        entry = { grp };
+        remoteMeshes.set(rp.id, entry);
+      }
+      entry.grp.visible = !rp.dead;
+      entry.grp.position.set(rp.x, Number.isFinite(rp.y) ? rp.y : 0, rp.z);
+      entry.grp.rotation.y = Number.isFinite(rp.yaw) ? rp.yaw : 0;
+    }
+    for (const [id, entry] of remoteMeshes.entries()) {
+      if (!activeRemoteIds.has(id)) {
+        scene.remove(entry.grp);
+        remoteMeshes.delete(id);
+      }
+    }
+
     // Ambient lava embers
     if (Math.random() < 0.35) {
-      spawnFX((Math.random() - 0.5) * 86, 0, (Math.random() - 0.5) * 140, 0xff5500, 1, 5);
+      spawnFX((Math.random() - 0.5) * 120, 0, (Math.random() - 0.5) * 230, 0xff5500, 1, 5);
     }
 
     for (const f of fighters) {
@@ -1120,7 +1308,23 @@ export function startCaptureTheFlag({ onBackToMenu }) {
         if (keys.d) move.add(right);
         if (keys.a) move.sub(right);
 
-        if (f.dashTimer > 0) {
+        if (f.zipline) {
+          const zl = f.zipline;
+          const totalDist = Math.max(1, Math.hypot(zl.to.x - zl.from.x, zl.to.y - zl.from.y, zl.to.z - zl.from.z));
+          zl.t += (78 / totalDist) * dt;
+          if (zl.t >= 1) {
+            f.x = zl.to.x;
+            f.y = zl.to.y;
+            f.z = zl.to.z;
+            f.vy = 2;
+            f.zipline = null;
+          } else {
+            f.x = zl.from.x + (zl.to.x - zl.from.x) * zl.t;
+            f.y = zl.from.y + (zl.to.y - zl.from.y) * zl.t;
+            f.z = zl.from.z + (zl.to.z - zl.from.z) * zl.t;
+            f.vy = 0;
+          }
+        } else if (f.dashTimer > 0) {
           f.dashTimer -= dt;
           f.x += f.dashVx * dt;
           f.z += f.dashVz * dt;
@@ -1138,7 +1342,12 @@ export function startCaptureTheFlag({ onBackToMenu }) {
           sfx.dash();
         }
 
-        if (mouseDownLeft && document.pointerLockElement === renderer.domElement) {
+        if (keys.arrowLeft) f.yaw += 2.4 * dt;
+        if (keys.arrowRight) f.yaw -= 2.4 * dt;
+        if (keys.arrowUp) f.pitch = clamp(f.pitch + 1.6 * dt, -1.35, 1.35);
+        if (keys.arrowDown) f.pitch = clamp(f.pitch - 1.6 * dt, -1.35, 1.35);
+
+        if ((mouseDownLeft || keys.f) && !armoryOpen) {
           const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(f.pitch, f.yaw, 0, "YXZ"));
           fireGun(f, dir);
         }
@@ -1148,36 +1357,42 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       }
 
       // Gravity & Vertical Platform Physics
-      f.vy -= 32 * dt;
-      f.y += f.vy * dt;
-      const supportY = getSupportY(f.x, f.z, f.y);
-      if (f.y <= supportY) {
-        f.y = supportY;
-        f.vy = 0;
-        f.onGround = true;
-      } else {
-        f.onGround = false;
-      }
-
-      // Lava hazard damage
-      if (supportY < -0.1 && f.y <= -0.2) {
-        f.lavaTick += dt;
-        if (f.lavaTick >= 0.2) {
-          f.lavaTick = 0;
-          f.hp -= 12;
-          spawnFX(f.x, 0.2, f.z, 0xff4500, 6, 10);
-          if (f.isPlayer) sfx.playerHurt();
-          if (f.hp <= 0) eliminateFighter(f, null);
+      if (!f.zipline) {
+        f.vy -= 32 * dt;
+        f.y += f.vy * dt;
+        const supportY = getSupportY(f.x, f.z, f.y);
+        if (f.y <= supportY) {
+          f.y = supportY;
+          f.vy = 0;
+          f.onGround = true;
+        } else {
+          f.onGround = false;
         }
+
+        // Lava hazard damage (only above ground in lava pit, not in underground tunnel)
+        if (supportY < -0.1 && supportY > -1.0 && f.y <= -0.2 && f.y > -1.5) {
+          f.lavaTick += dt;
+          if (f.lavaTick >= 0.2) {
+            f.lavaTick = 0;
+            f.hp -= 12;
+            spawnFX(f.x, 0.2, f.z, 0xff4500, 6, 10);
+            if (f.isPlayer) sfx.playerHurt();
+            if (f.hp <= 0) eliminateFighter(f, null);
+          }
+        }
+
+        resolveWallsXZ(f);
       }
 
-      resolveWallsXZ(f);
-
-      // Boost Pads
+      // Boost Pads & Sky Launchers
       for (const bp of boostPads) {
         if (Math.hypot(f.x - bp.x, f.z - bp.z) < bp.r + f.r && f.y < 1.5) {
           if (f.boostTimer <= 0.2 && f.isPlayer) sfx.dash();
           f.boostTimer = 2.0;
+          if (bp.vy > 0 && f.vy < bp.vy * 0.5) {
+            f.vy = bp.vy;
+            f.onGround = false;
+          }
         }
       }
 
@@ -1221,6 +1436,14 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     }
 
     // Flags
+    for (const rp of ctfSync.getRemotePlayers()) {
+      if (rp.dead || typeof rp.x !== "number" || typeof rp.z !== "number") continue;
+      mctx.fillStyle = "#56d364";
+      mctx.beginPath();
+      mctx.arc(toMx(rp.x), toMz(rp.z), 3.2, 0, Math.PI * 2);
+      mctx.fill();
+    }
+
     for (const side of ["blue", "red"]) {
       const flag = flags[side];
       const enemySide = side === "blue" ? "red" : "blue";
@@ -1321,9 +1544,12 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       b.mesh.position.set(b.x, b.y, b.z);
       b.rangeLeft -= Math.hypot(sx, sy, sz);
 
-      let hit = b.rangeLeft <= 0 || b.y < -0.4 || Math.abs(b.x) > HALF_X || Math.abs(b.z) > HALF_Z;
+      const inTunnelBounds = Math.abs(b.x) <= 115 && Math.abs(b.z) <= 10.5;
+      const minBulletY = inTunnelBounds ? -12.5 : -0.4;
+      let hit = b.rangeLeft <= 0 || b.y < minBulletY || Math.abs(b.x) > HALF_X || Math.abs(b.z) > HALF_Z;
       if (!hit) {
-        for (const w of walls) {
+        const bulletWalls = b.y < -1.0 ? [...walls, ...tunnelWalls] : walls;
+        for (const w of bulletWalls) {
           if (b.x >= w.minX && b.x <= w.maxX && b.z >= w.minZ && b.z <= w.maxZ && b.y <= w.topY) {
             hit = true;
             spawnFX(b.x, b.y, b.z, 0xf2cc60, 4, 8);
@@ -1424,7 +1650,21 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     const toMx = (x) => ((x + HALF_X) / (HALF_X * 2)) * mw;
     const toMz = (z) => ((z + HALF_Z) / (HALF_Z * 2)) * mh;
     mctx.fillStyle = "rgba(255, 69, 0, 0.45)";
-    mctx.fillRect(toMx(-46), toMz(-76), toMx(46) - toMx(-46), toMz(76) - toMz(-76));
+    mctx.fillRect(toMx(-64), toMz(-125), toMx(64) - toMx(-64), toMz(125) - toMz(-125));
+
+    // Underground tunnel marker on minimap
+    mctx.fillStyle = "rgba(57, 197, 207, 0.35)";
+    mctx.fillRect(toMx(-115), toMz(-10), toMx(115) - toMx(-115), Math.max(3, toMz(10) - toMz(-10)));
+
+    // Ziplines on minimap
+    mctx.strokeStyle = "#39c5cf";
+    mctx.lineWidth = 1.5;
+    for (const zl of ziplines) {
+      mctx.beginPath();
+      mctx.moveTo(toMx(zl.start.x), toMz(zl.start.z));
+      mctx.lineTo(toMx(zl.end.x), toMz(zl.end.z));
+      mctx.stroke();
+    }
 
     mctx.fillStyle = "#30363d";
     for (const w of walls) {
@@ -1436,6 +1676,14 @@ export function startCaptureTheFlag({ onBackToMenu }) {
       mctx.fillStyle = f.isPlayer ? "#f2cc60" : f.team === "blue" ? "#58a6ff" : "#ff7b72";
       mctx.beginPath();
       mctx.arc(toMx(f.x), toMz(f.z), f.isPlayer ? 3.5 : 2.3, 0, Math.PI * 2);
+      mctx.fill();
+    }
+
+    for (const rp of ctfSync.getRemotePlayers()) {
+      if (rp.dead || typeof rp.x !== "number" || typeof rp.z !== "number") continue;
+      mctx.fillStyle = "#56d364";
+      mctx.beginPath();
+      mctx.arc(toMx(rp.x), toMz(rp.z), 3.2, 0, Math.PI * 2);
       mctx.fill();
     }
 
@@ -1461,11 +1709,37 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     if (k === "a") keys.a = true;
     if (k === "d") keys.d = true;
     if (k === "q") keys.q = true;
+    if (k === "f" || e.key === "Enter") keys.f = true;
+    if (e.key === "ArrowLeft") { e.preventDefault(); keys.arrowLeft = true; }
+    if (e.key === "ArrowRight") { e.preventDefault(); keys.arrowRight = true; }
+    if (e.key === "ArrowUp") { e.preventDefault(); keys.arrowUp = true; }
+    if (e.key === "ArrowDown") { e.preventDefault(); keys.arrowDown = true; }
     if (e.code === "Space") {
       e.preventDefault();
       keys.space = true;
     }
     if (k === "b") toggleArmory();
+    if (k === "e" && !player.dead && !armoryOpen) {
+      if (player.zipline) {
+        player.zipline = null;
+      } else {
+        for (const zl of ziplines) {
+          const dStart = Math.hypot(player.x - zl.start.x, player.y - zl.start.y, player.z - zl.start.z);
+          const dEnd = Math.hypot(player.x - zl.end.x, player.y - zl.end.y, player.z - zl.end.z);
+          if (dStart < 8.5) {
+            player.zipline = { from: zl.start, to: zl.end, t: 0 };
+            sfx.dash();
+            showBanner(`RIDING ${zl.label}!`, "#39c5cf", 1.8);
+            break;
+          } else if (dEnd < 8.5) {
+            player.zipline = { from: zl.end, to: zl.start, t: 0 };
+            sfx.dash();
+            showBanner(`RIDING ${zl.label}!`, "#39c5cf", 1.8);
+            break;
+          }
+        }
+      }
+    }
     if (k === "r" && !player.dead && !player.reloading && player.ammo < player.gun.magSize) {
       player.reloading = true;
       player.reloadTimer = player.gun.reloadTime;
@@ -1492,20 +1766,39 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     if (k === "a") keys.a = false;
     if (k === "d") keys.d = false;
     if (k === "q") keys.q = false;
+    if (k === "f" || e.key === "Enter") keys.f = false;
+    if (e.key === "ArrowLeft") keys.arrowLeft = false;
+    if (e.key === "ArrowRight") keys.arrowRight = false;
+    if (e.key === "ArrowUp") keys.arrowUp = false;
+    if (e.key === "ArrowDown") keys.arrowDown = false;
     if (e.code === "Space") keys.space = false;
   };
 
+  let lastMouseX = null;
+  let lastMouseY = null;
   const onMouseMove = (e) => {
-    if (document.pointerLockElement !== renderer.domElement || armoryOpen) return;
-    player.yaw -= e.movementX * 0.0022;
-    player.pitch = clamp(player.pitch - e.movementY * 0.0022, -1.35, 1.35);
+    if (armoryOpen || matchOver) return;
+    if (document.pointerLockElement === renderer.domElement) {
+      player.yaw -= e.movementX * 0.0022;
+      player.pitch = clamp(player.pitch - e.movementY * 0.0022, -1.35, 1.35);
+    } else if (mouseDownLeft || mouseDownRight) {
+      const dx = typeof e.movementX === "number" && e.movementX !== 0 ? e.movementX : lastMouseX !== null ? e.clientX - lastMouseX : 0;
+      const dy = typeof e.movementY === "number" && e.movementY !== 0 ? e.movementY : lastMouseY !== null ? e.clientY - lastMouseY : 0;
+      player.yaw -= dx * 0.004;
+      player.pitch = clamp(player.pitch - dy * 0.004, -1.35, 1.35);
+    }
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
   };
 
   const onMouseDown = (e) => {
     if (armoryOpen || matchOver) return;
-    if (document.pointerLockElement !== renderer.domElement && e.target === renderer.domElement) {
+    if (e.target && e.target.closest && e.target.closest("button, #ctf-armory-modal, #ctf-gameover-modal")) return;
+    if (document.pointerLockElement !== renderer.domElement) {
       renderer.domElement.requestPointerLock?.();
     }
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
     if (e.button === 0) mouseDownLeft = true;
     if (e.button === 2) mouseDownRight = true;
   };
@@ -1524,6 +1817,7 @@ export function startCaptureTheFlag({ onBackToMenu }) {
 
   function cleanup() {
     if (animId) cancelAnimationFrame(animId);
+    ctfSync.destroy();
     if (document.pointerLockElement) document.exitPointerLock();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
@@ -1540,6 +1834,7 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     hud.classList.add("hidden");
     armoryModal.classList.add("hidden");
     gameoverModal.classList.add("hidden");
+    renderer.dispose();
     container.classList.add("hidden");
     container.innerHTML = "";
     canvas2d.classList.remove("hidden");
@@ -1568,4 +1863,5 @@ export function startCaptureTheFlag({ onBackToMenu }) {
   renderHotbar();
   showBanner("CLICK TO LOCK AIM • CROSS THE MAZES & LAVA OBSTACLE COURSE!", "#f2cc60", 3.6);
   animId = requestAnimationFrame(loop);
+  return cleanup;
 }

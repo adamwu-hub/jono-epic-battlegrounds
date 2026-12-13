@@ -12,7 +12,9 @@ import { startTownscaper } from "./townscaper.js";
 import { startDino } from "./dino.js";
 import { startAmongUs } from "./amongus.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
-import { initLobby, notifyPartyLaunch } from "./lobby.js";
+import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync } from "./lobby.js";
+let catovSync = null;
+let activeMiniCleanup = null;
 import {
   AMMO_ORDER,
   AMMO_TYPES,
@@ -288,6 +290,12 @@ function populateZoneEnemies(targetWorld) {
 }
 
 function enterZone(zoneId, vaultIndex = 0) {
+  if (typeof activeMiniCleanup === "function" && ["catov", "kart", "gd", "royale", "tycoon", "town", "dino", "among", "ctf", "ek", "pk", "rd"].includes(zoneId)) {
+    try {
+      activeMiniCleanup();
+    } catch {}
+    activeMiniCleanup = null;
+  }
   bullets = [];
   particles = [];
   pickups = [];
@@ -329,6 +337,9 @@ function enterZone(zoneId, vaultIndex = 0) {
     updateHud();
     startBossIntroCutscene();
     return;
+  } else if (zoneId === "catov") {
+    startGame();
+    return;
   } else if (zoneId === "kart") {
     notifyPartyLaunch("kart");
     savedArea7World = null;
@@ -338,7 +349,8 @@ function enterZone(zoneId, vaultIndex = 0) {
       onBackToMenu: () => {
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -352,7 +364,8 @@ initLobby((gameId) => enterZone(gameId));
       onBackToMenu: () => {
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -362,11 +375,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "royale";
     startScreen.classList.add("hidden");
-    startBattleRoyale({
+    activeMiniCleanup = startBattleRoyale({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -376,11 +391,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "tycoon";
     startScreen.classList.add("hidden");
-    startTycoon({
+    activeMiniCleanup = startTycoon({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
         initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -390,11 +407,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "town";
     startScreen.classList.add("hidden");
-    startTownscaper({
+    activeMiniCleanup = startTownscaper({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
         initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -404,11 +423,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "dino";
     startScreen.classList.add("hidden");
-    startDino({
+    activeMiniCleanup = startDino({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
         initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -418,11 +439,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "among";
     startScreen.classList.add("hidden");
-    startAmongUs({
+    activeMiniCleanup = startAmongUs({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
         initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -432,11 +455,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "ctf";
     startScreen.classList.add("hidden");
-    startCaptureTheFlag({
+    activeMiniCleanup = startCaptureTheFlag({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -450,7 +475,8 @@ initLobby((gameId) => enterZone(gameId));
       onBackToMenu: () => {
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -460,11 +486,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "pk";
     startScreen.classList.add("hidden");
-    startPokemonChampionships({
+    activeMiniCleanup = startPokemonChampionships({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -474,11 +502,13 @@ initLobby((gameId) => enterZone(gameId));
     savedArea7World = null;
     state = "rd";
     startScreen.classList.add("hidden");
-    startRaiden({
+    activeMiniCleanup = startRaiden({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
         startScreen.classList.remove("hidden");
       },
     });
@@ -554,6 +584,15 @@ function respawnAtBase() {
 }
 
 function startGame() {
+  if (typeof activeMiniCleanup === "function") {
+    try {
+      activeMiniCleanup();
+    } catch {}
+    activeMiniCleanup = null;
+  }
+  notifyPartyLaunch("catov");
+  if (catovSync) catovSync.destroy();
+  catovSync = createPartyPlayerSync("catov");
   resetFullRun();
   state = "playing";
   startScreen.classList.add("hidden");
@@ -1727,6 +1766,17 @@ function update(dt) {
   }
   wasNight = night;
 
+  if (catovSync && player && world) {
+    catovSync.sendState({
+      x: player.x,
+      y: player.y,
+      angle: player.angle,
+      hp: player.hp,
+      maxHp: player.maxHp,
+      zone: world.id,
+    });
+  }
+
   if (night && world.id !== "base") {
     spiderSpawnTimer -= dt;
     const spiderCount = enemies.filter((e) => e.isSpider).length;
@@ -2656,6 +2706,36 @@ function render() {
   for (const p of particles) p.draw(ctx);
   for (const b of bullets) b.draw(ctx);
   for (const e of enemies) e.draw(ctx);
+  if (catovSync) {
+    for (const rp of catovSync.getRemotePlayers()) {
+      if (rp.zone && world && rp.zone !== world.id) continue;
+      if (typeof rp.x !== "number" || typeof rp.y !== "number") continue;
+      ctx.save();
+      ctx.translate(rp.x, rp.y);
+      ctx.rotate(rp.angle || 0);
+      ctx.fillStyle = "#58a6ff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#e6edf3";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = "#c9d1d9";
+      ctx.fillRect(8, -3.5, 16, 7);
+      ctx.restore();
+      ctx.save();
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#79c0ff";
+      ctx.fillText(rp.name || "Ally", rp.x, rp.y - 24);
+      const hpRatio = Math.max(0, Math.min(1, (rp.hp ?? 100) / (rp.maxHp || 100)));
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(rp.x - 18, rp.y - 21, 36, 4);
+      ctx.fillStyle = "#56d364";
+      ctx.fillRect(rp.x - 18, rp.y - 21, 36 * hpRatio, 4);
+      ctx.restore();
+    }
+  }
   if (state !== "gameover") player.draw(ctx);
 
   // Draw Divine Beast Cutscene Beams
@@ -2990,6 +3070,10 @@ startTownBtn.addEventListener("click", () => enterZone("town"));
 startDinoBtn.addEventListener("click", () => enterZone("dino"));
 startAmongBtn.addEventListener("click", () => enterZone("among"));
 function backToMainMenuFromCatov() {
+  if (catovSync) {
+    catovSync.destroy();
+    catovSync = null;
+  }
   recordMaxStat("catovMostKills", kills);
   state = "start";
   hud.classList.add("hidden");
@@ -2999,7 +3083,8 @@ function backToMainMenuFromCatov() {
   teleporterScreen.classList.add("hidden");
   cutsceneOverlay.classList.add("hidden");
   renderStartLeaderboard();
-initLobby((gameId) => enterZone(gameId));
+  initLobby((gameId) => enterZone(gameId));
+  notifyPartyMenu();
   startScreen.classList.remove("hidden");
 }
 

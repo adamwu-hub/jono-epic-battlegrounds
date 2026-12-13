@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { getPlayerProfile } from "./lobby.js";
+import { getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
 
 const WORLD_HALF = 2200; // 4400 x 4400 Greater Sydney, NSW 3D Open World
 const MAX_POKEMON_STORAGE = 300;
@@ -1328,10 +1328,66 @@ export function startPokemonChampionships({ onBackToMenu }) {
     }
   }
 
+  const pkSync = createPartyPlayerSync("pk");
+  const pkRemoteMeshes = new Map();
+
+  function makePkNameSprite(text) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(13, 17, 23, 0.78)";
+    g.beginPath();
+    g.roundRect(12, 10, 232, 44, 14);
+    g.fill();
+    g.strokeStyle = "#f2cc60";
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 26px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(text || "Trainer").slice(0, 16), 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.scale.set(5.5, 1.4, 1);
+    sp.position.set(0, 4.6, 0);
+    return sp;
+  }
+
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     update(dt);
+    pkSync.sendState({ x: trainer.x, y: trainer.y, z: trainer.z, yaw: trainer.yaw, mode: sceneMode });
+    const activePkIds = new Set();
+    for (const rp of pkSync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.z)) continue;
+      activePkIds.add(rp.id);
+      let entry = pkRemoteMeshes.get(rp.id);
+      if (!entry) {
+        const grp = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.9, 1.6, 4, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf2cc60, emissive: 0x78350f, emissiveIntensity: 0.45 })
+        );
+        body.position.y = 1.7;
+        grp.add(body);
+        grp.add(makePkNameSprite(rp.name));
+        scene.add(grp);
+        entry = { grp };
+        pkRemoteMeshes.set(rp.id, entry);
+      }
+      entry.grp.visible = !rp.mode || rp.mode === sceneMode;
+      entry.grp.position.set(rp.x, Number.isFinite(rp.y) ? rp.y : 0, rp.z);
+      entry.grp.rotation.y = Number.isFinite(rp.yaw) ? rp.yaw : 0;
+    }
+    for (const [id, entry] of pkRemoteMeshes.entries()) {
+      if (!activePkIds.has(id)) {
+        scene.remove(entry.grp);
+        pkRemoteMeshes.delete(id);
+      }
+    }
     renderer.render(scene, camera);
     animId = requestAnimationFrame(loop);
   }
@@ -1424,7 +1480,9 @@ export function startPokemonChampionships({ onBackToMenu }) {
   function cleanup() {
     savePokemonProgress();
     clearInterval(pkSaveInterval);
+    pkSync.destroy();
     if (animId) cancelAnimationFrame(animId);
+    renderer.dispose();
     if (document.pointerLockElement) document.exitPointerLock();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
@@ -1461,4 +1519,5 @@ export function startPokemonChampionships({ onBackToMenu }) {
 
   showBanner("EXPLORE THE 3D WORLD! CATCH POKÉMON, SPIN POKÉSTOPS & BATTLE RAID BOSSES!", "#f2cc60", 3.8);
   animId = requestAnimationFrame(loop);
+  return cleanup;
 }

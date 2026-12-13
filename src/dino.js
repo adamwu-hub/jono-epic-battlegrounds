@@ -1,17 +1,18 @@
 import { sfx } from "./audio.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 const DINO_SAVE_KEY = "eb_dino_save_v1";
 
 const LEVELS = [
-  { id: 1, name: "Desert Canyon", goal: 800, baseSpd: 420, gravity: 2450, sky1: "#f4a261", sky2: "#e9c46a", ground: "#c98a4b", accent: "#2a9d8f", desc: "Cacti, tumbleweeds & canyon pterodactyls!" },
-  { id: 2, name: "Cyber Neon City", goal: 1200, baseSpd: 490, gravity: 2500, sky1: "#0f0c29", sky2: "#302b63", ground: "#1a1a3d", accent: "#00f5d4", desc: "Laser barriers & cyber hover-drones!" },
-  { id: 3, name: "Lava Volcano", goal: 1600, baseSpd: 550, gravity: 2550, sky1: "#2b0909", sky2: "#7f1d1d", ground: "#3b1717", accent: "#ff7b00", desc: "Magma spires & flying fireballs!" },
-  { id: 4, name: "Ice Glacier", goal: 2000, baseSpd: 610, gravity: 2500, sky1: "#1d3557", sky2: "#a8dadc", ground: "#caf0f8", accent: "#48cae4", desc: "Icicle spikes & swift frost owls!" },
-  { id: 5, name: "Cosmic Space", goal: 2500, baseSpd: 650, gravity: 1650, sky1: "#03071e", sky2: "#1b1444", ground: "#2b2d42", accent: "#c77dff", desc: "Low gravity, asteroids & UFOs!" },
-  { id: 6, name: "Ancient Jungle", goal: 3000, baseSpd: 680, gravity: 2500, sky1: "#132a13", sky2: "#31572c", ground: "#4f772d", accent: "#90a955", desc: "Dense vines, temple totems & giant wasps!" },
-  { id: 7, name: "Stormy Sky Temple", goal: 3500, baseSpd: 710, gravity: 2200, sky1: "#1b263b", sky2: "#415a77", ground: "#778da9", accent: "#f2cc60", desc: "Lightning pillars & soaring thunderbirds!" },
-  { id: 8, name: "Deep Ocean Trench", goal: 4000, baseSpd: 740, gravity: 1850, sky1: "#03045e", sky2: "#0077b6", ground: "#023e8a", accent: "#48cae4", desc: "Coral reefs, geysers & cyber sharks!" },
-  { id: 9, name: "Endless Hyper Run", goal: Infinity, baseSpd: 540, gravity: 2500, sky1: "#0b132b", sky2: "#1c2541", ground: "#3a506b", accent: "#f2cc60", desc: "Infinite speed-up survival challenge!" },
+  { id: 1, name: "Desert Canyon", goal: 1100, baseSpd: 600, gravity: 2800, sky1: "#f4a261", sky2: "#e9c46a", ground: "#c98a4b", accent: "#2a9d8f", desc: "Blazing cacti, fast swarms & swooping pterodactyls!" },
+  { id: 2, name: "Cyber Neon City", goal: 1500, baseSpd: 680, gravity: 2850, sky1: "#0f0c29", sky2: "#302b63", ground: "#1a1a3d", accent: "#00f5d4", desc: "High-speed laser walls & relentless hover-drones!" },
+  { id: 3, name: "Lava Volcano", goal: 1900, baseSpd: 750, gravity: 2900, sky1: "#2b0909", sky2: "#7f1d1d", ground: "#3b1717", accent: "#ff7b00", desc: "Double magma spires & diving fireballs!" },
+  { id: 4, name: "Ice Glacier", goal: 2400, baseSpd: 820, gravity: 2850, sky1: "#1d3557", sky2: "#a8dadc", ground: "#caf0f8", accent: "#48cae4", desc: "Razor icicle clusters & swift frost owls!" },
+  { id: 5, name: "Cosmic Space", goal: 2900, baseSpd: 870, gravity: 1950, sky1: "#03071e", sky2: "#1b1444", ground: "#2b2d42", accent: "#c77dff", desc: "Asteroid storms & hyper-speed UFOs!" },
+  { id: 6, name: "Ancient Jungle", goal: 3400, baseSpd: 920, gravity: 2900, sky1: "#132a13", sky2: "#31572c", ground: "#4f772d", accent: "#90a955", desc: "Towering temple totems & giant wasp swarms!" },
+  { id: 7, name: "Stormy Sky Temple", goal: 3900, baseSpd: 960, gravity: 2550, sky1: "#1b263b", sky2: "#415a77", ground: "#778da9", accent: "#f2cc60", desc: "Lightning pillars & diving thunderbirds!" },
+  { id: 8, name: "Deep Ocean Trench", goal: 4500, baseSpd: 1020, gravity: 2150, sky1: "#03045e", sky2: "#0077b6", ground: "#023e8a", accent: "#48cae4", desc: "Trench geysers & turbo cyber sharks!" },
+  { id: 9, name: "Endless Hyper Run", goal: Infinity, baseSpd: 760, gravity: 2850, sky1: "#0b132b", sky2: "#1c2541", ground: "#3a506b", accent: "#f2cc60", desc: "Brutal infinite speed-up survival challenge!" },
 ];
 
 const SKINS = [
@@ -61,6 +62,7 @@ export function startDino({ onBackToMenu }) {
   const canvas2d = document.getElementById("game-canvas");
   const hud = document.getElementById("hud");
   if (!root) return;
+  const dinoSync = createPartyPlayerSync("dino");
 
   if (canvas2d) canvas2d.classList.add("hidden");
   if (hud) hud.classList.add("hidden");
@@ -265,7 +267,7 @@ export function startDino({ onBackToMenu }) {
       return;
     }
     if (dino.jumpsLeft > 0) {
-      dino.vy = dino.jumpsLeft === 2 ? -860 : -760;
+      dino.vy = dino.jumpsLeft === 2 ? -900 : -800;
       dino.jumpsLeft -= 1;
       dino.ducking = false;
       sfx.pickup();
@@ -302,19 +304,23 @@ export function startDino({ onBackToMenu }) {
   canvas.addEventListener("mousedown", onMouseDown);
   window.addEventListener("resize", onResize);
 
-  function cleanup() {
+  let cleanedUp = false;
+  function cleanup(silent = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
     running = false;
+    dinoSync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");
-    onBackToMenu();
+    if (!silent) onBackToMenu();
   }
 
-  document.getElementById("dn-exit-menu").onclick = cleanup;
-  document.getElementById("dn-exit-hud").onclick = cleanup;
+  document.getElementById("dn-exit-menu").onclick = () => cleanup(false);
+  document.getElementById("dn-exit-hud").onclick = () => cleanup(false);
   document.getElementById("dn-pause-menu").onclick = () => {
     mode = "menu";
     hudEl.classList.add("hidden");
@@ -383,9 +389,10 @@ export function startDino({ onBackToMenu }) {
       if (speedSurge > 0) speedSurge -= dt;
 
       const mult = dino.jetpack > 0 ? 1.75 : dino.dash > 0 ? 1.55 : speedSurge > 0 ? 1.4 : 1.0;
-      const spd = (curLevel.baseSpd + Math.min(280, dist * 0.12)) * mult;
+      const spd = (curLevel.baseSpd + Math.min(460, dist * 0.25)) * mult;
       dist += (spd * dt) / 16;
       dino.legPhase += dt * 16;
+      dinoSync.sendState({ dist, dy: dino.y - gy, ducking: dino.ducking, levelId: curLevel.id });
 
       if (dino.jetpack > 0) {
         dino.vy += 900 * dt;
@@ -406,23 +413,33 @@ export function startDino({ onBackToMenu }) {
         }
       }
 
-      // Spawners
+      // Spawners (Dense clusters, swooping flyers, & combo traps!)
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        spawnTimer = Math.max(0.55, 1.35 - Math.min(0.6, dist * 0.00025)) + Math.random() * 0.45;
+        spawnTimer = Math.max(0.28, 0.72 - Math.min(0.36, dist * 0.00025)) + Math.random() * 0.28;
         const r = Math.random();
-        if (r < 0.28) {
-          // Flying obstacle (pterodactyl / drone / fireball / UFO)
-          const flyH = Math.random() < 0.5 ? gy - 82 : gy - 140;
-          obstacles.push({ kind: "fly", x: canvas.width + 60, y: flyH, w: 46, h: 30, phase: Math.random() * 6 });
-        } else if (r < 0.38) {
-          // Speed boost pad
+        if (r < 0.34) {
+          // Swooping flying obstacle (low/mid/high + vertical bobbing!)
+          const baseFlyY = Math.random() < 0.45 ? gy - 78 : Math.random() < 0.5 ? gy - 128 : gy - 172;
+          obstacles.push({ kind: "fly", x: canvas.width + 60, y: baseFlyY, baseY: baseFlyY, w: 48, h: 30, phase: Math.random() * 6, swoop: Math.random() < 0.55 });
+        } else if (r < 0.41) {
+          // Speed boost pad (risky surge!)
           obstacles.push({ kind: "pad", x: canvas.width + 60, y: gy - 10, w: 54, h: 10 });
+        } else if (r < 0.62) {
+          // Combo trap: ground spike + trailing mid-air flyer!
+          const oh = 64;
+          obstacles.push({ kind: "ground", x: canvas.width + 60, y: gy - oh, w: 32, h: oh });
+          obstacles.push({ kind: "fly", x: canvas.width + 290, y: gy - 110, baseY: gy - 110, w: 46, h: 28, phase: 0, swoop: false });
+          spawnTimer += 0.25;
         } else {
-          const tall = Math.random() < 0.4;
-          const oh = tall ? 66 : 44;
-          const ow = tall ? 30 : 38;
-          obstacles.push({ kind: "ground", x: canvas.width + 60, y: gy - oh, w: ow, h: oh });
+          // Double or triple ground spike cluster
+          const count = Math.random() < 0.45 ? 2 : 1;
+          for (let c = 0; c < count; c++) {
+            const tall = Math.random() < 0.5;
+            const oh = tall ? 88 : 54;
+            const ow = tall ? 30 : 38;
+            obstacles.push({ kind: "ground", x: canvas.width + 60 + c * 42, y: gy - oh, w: ow, h: oh });
+          }
         }
       }
 
@@ -437,20 +454,25 @@ export function startDino({ onBackToMenu }) {
 
       boostTimer -= dt;
       if (boostTimer <= 0) {
-        boostTimer = 6.5 + Math.random() * 4;
+        boostTimer = 11.5 + Math.random() * 5.5;
         const kinds = ["jetpack", "shield", "magnet", "dash"];
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
         powerups.push({ kind, x: canvas.width + 50, y: gy - 70 - Math.random() * 110, r: 16 });
       }
 
       const dH = dino.ducking && dino.jetpack <= 0 ? 30 : dino.h;
-      const dBox = { x: dino.x + 6, y: dino.y + 4, w: dino.w - 12, h: dH - 8 };
+      const dBox = { x: dino.x + 4, y: dino.y + 3, w: dino.w - 8, h: dH - 6 };
 
       // Move & Collide Obstacles
       for (let i = obstacles.length - 1; i >= 0; i--) {
         const o = obstacles[i];
         o.x -= spd * dt;
-        if (o.kind === "fly") o.phase += dt * 8;
+        if (o.kind === "fly") {
+          o.phase += dt * 8;
+          if (o.swoop && typeof o.baseY === "number") {
+            o.y = o.baseY + Math.sin(o.phase * 0.55) * 28;
+          }
+        }
         if (o.x + o.w < -40) { obstacles.splice(i, 1); continue; }
 
         if (
@@ -604,11 +626,58 @@ export function startDino({ onBackToMenu }) {
         ctx.closePath();
         ctx.fill();
       } else {
-        ctx.fillStyle = curLevel.accent;
-        ctx.fillRect(o.x, o.y, o.w, o.h);
-        ctx.fillStyle = "rgba(255,255,255,0.25)";
-        ctx.fillRect(o.x + 4, o.y + 4, 6, o.h - 8);
+        // Saguaro Cactus
+        const trunkW = Math.max(12, o.w * 0.42);
+        const trunkX = o.x + (o.w - trunkW) / 2;
+        const armW = Math.max(7, trunkW * 0.62);
+        ctx.fillStyle = "#2ea043";
+        ctx.beginPath();
+        ctx.roundRect(trunkX, o.y, trunkW, o.h, trunkW / 2);
+        ctx.fill();
+        // Left arm
+        const lArmY = o.y + o.h * 0.28;
+        const lArmH = o.h * 0.34;
+        ctx.beginPath();
+        ctx.roundRect(o.x, lArmY, trunkX - o.x + 2, armW, armW / 2);
+        ctx.roundRect(o.x, lArmY - lArmH * 0.55, armW, lArmH * 0.7, armW / 2);
+        ctx.fill();
+        // Right arm
+        const rArmY = o.y + o.h * 0.42;
+        const rArmH = o.h * 0.3;
+        ctx.beginPath();
+        ctx.roundRect(trunkX + trunkW - 2, rArmY, o.x + o.w - (trunkX + trunkW) + 2, armW, armW / 2);
+        ctx.roundRect(o.x + o.w - armW, rArmY - rArmH * 0.55, armW, rArmH * 0.7, armW / 2);
+        ctx.fill();
+        // Highlight & spines
+        ctx.fillStyle = "#56d364";
+        ctx.fillRect(trunkX + 3, o.y + 6, 3, o.h - 12);
+        ctx.fillStyle = "#e6edf3";
+        for (let sy = o.y + 8; sy < o.y + o.h - 6; sy += 11) {
+          ctx.fillRect(trunkX - 2, sy, 3, 2);
+          ctx.fillRect(trunkX + trunkW - 1, sy + 4, 3, 2);
+        }
       }
+    }
+
+    // Remote Party Dinos
+    for (const rp of dinoSync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.dist) || (rp.levelId && rp.levelId !== curLevel.id)) continue;
+      const rx = dino.x + (rp.dist - dist) * 16;
+      const ry = gy + (Number.isFinite(rp.dy) ? rp.dy : -dino.h);
+      const rH = rp.ducking ? 30 : dino.h;
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = "#39c5cf";
+      ctx.fillRect(rx, ry + 10, dino.w - 8, rH - 16);
+      ctx.fillRect(rx + 16, ry, dino.w - 14, 20);
+      ctx.fillStyle = "#0b0e14";
+      ctx.fillRect(rx + dino.w - 10, ry + 5, 5, 5);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#79c0ff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(rp.name || "Player", rx + dino.w / 2, ry - 10);
+      ctx.restore();
     }
 
     // Dino Vector Sprite
@@ -651,4 +720,5 @@ export function startDino({ onBackToMenu }) {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+  return () => cleanup(true);
 }

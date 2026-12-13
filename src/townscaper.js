@@ -1,5 +1,6 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 const SAVE_KEY = "eb_townscaper_v1";
 
@@ -799,8 +800,39 @@ export function startTownscaper({ onBackToMenu }) {
   renderer.domElement.addEventListener("contextmenu", onContextMenu);
   window.addEventListener("resize", onResize);
 
-  function cleanup() {
+  const tsSync = createPartyPlayerSync("town");
+  const tsRemoteMeshes = new Map();
+
+  function makeTsNameSprite(text) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(13, 17, 23, 0.78)";
+    g.beginPath();
+    g.roundRect(12, 10, 232, 44, 14);
+    g.fill();
+    g.strokeStyle = "#39c5cf";
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 26px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(text || "Builder").slice(0, 16), 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.scale.set(4.5, 1.15, 1);
+    sp.position.set(0, 3.8, 0);
+    return sp;
+  }
+
+  let cleanedUp = false;
+  function cleanup(silent = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
     running = false;
+    tsSync.destroy();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock?.();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
@@ -811,9 +843,9 @@ export function startTownscaper({ onBackToMenu }) {
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");
-    onBackToMenu();
+    if (!silent) onBackToMenu();
   }
-  document.getElementById("ts-exit-btn").onclick = cleanup;
+  document.getElementById("ts-exit-btn").onclick = () => cleanup(false);
 
   let prev = performance.now();
   function animate(now) {
@@ -915,8 +947,41 @@ export function startTownscaper({ onBackToMenu }) {
       }
     }
 
+    const px = walkMode ? walker.x : camera.position.x;
+    const py = walkMode ? walker.y : camera.position.y;
+    const pz = walkMode ? walker.z : camera.position.z;
+    tsSync.sendState({ x: px, y: py, z: pz, yaw: walkMode ? walker.yaw : 0 });
+    const activeTsIds = new Set();
+    for (const rp of tsSync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.z)) continue;
+      activeTsIds.add(rp.id);
+      let entry = tsRemoteMeshes.get(rp.id);
+      if (!entry) {
+        const grp = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.75, 1.3, 4, 8),
+          new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x0e4429, emissiveIntensity: 0.45 })
+        );
+        body.position.y = 1.4;
+        grp.add(body);
+        grp.add(makeTsNameSprite(rp.name));
+        scene.add(grp);
+        entry = { grp };
+        tsRemoteMeshes.set(rp.id, entry);
+      }
+      entry.grp.position.set(rp.x, Number.isFinite(rp.y) ? rp.y : 0, rp.z);
+      entry.grp.rotation.y = Number.isFinite(rp.yaw) ? rp.yaw : 0;
+    }
+    for (const [id, entry] of tsRemoteMeshes.entries()) {
+      if (!activeTsIds.has(id)) {
+        scene.remove(entry.grp);
+        tsRemoteMeshes.delete(id);
+      }
+    }
+
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
+  return () => cleanup(true);
 }

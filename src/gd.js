@@ -1,5 +1,6 @@
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 const GD_PUBLISHED_KEY = "eb_gd_published_v1";
 const GRID = 36; // 1 GD block = 36px (1x speed = 374px/s = 10.39 blocks/s; jump = 2.1 blocks high, 3.6 blocks far)
@@ -757,6 +758,7 @@ export function startGeometryDash({ onBackToMenu }) {
     canvas.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("resize", resize);
+    const gdSync = createPartyPlayerSync("gd");
 
     let last = performance.now();
     function loop(now) {
@@ -771,6 +773,7 @@ export function startGeometryDash({ onBackToMenu }) {
         if (deadTimer <= 0) resetAttempt();
       } else if (!won) {
         cubeX += (lvl.speed || 374) * dt;
+        gdSync.sendState({ x: cubeX, y: cubeY, rot, mode, levelId: lvl.id, dead: deadTimer > 0 });
 
         if (mode === "cube") {
           // GD 1x physics: ~2.6 blocks height, ~5.15 blocks arc (4-spike doable, 5-spike impossible)
@@ -1011,6 +1014,29 @@ export function startGeometryDash({ onBackToMenu }) {
         ctx.restore();
       }
 
+      // Remote Party Players
+      for (const rp of gdSync.getRemotePlayers()) {
+        if (rp.dead || !Number.isFinite(rp.x) || (rp.levelId && rp.levelId !== lvl.id)) continue;
+        const rpx = rp.x - camX;
+        const rpy = groundY - (Number.isFinite(rp.y) ? rp.y : 0) - 18;
+        ctx.save();
+        ctx.translate(rpx, rpy);
+        ctx.rotate(Number.isFinite(rp.rot) ? rp.rot : 0);
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = "#39c5cf";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.fillRect(-18, -18, 36, 36);
+        ctx.strokeRect(-18, -18, 36, 36);
+        ctx.restore();
+        ctx.save();
+        ctx.fillStyle = "#79c0ff";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(rp.name || "Player", rpx, rpy - 26);
+        ctx.restore();
+      }
+
       const pct = Math.min(100, Math.floor((cubeX / lvl.length) * 100));
       gdPct.textContent = `${pct}%`;
       gdBarFill.style.width = `${pct}%`;
@@ -1030,6 +1056,7 @@ export function startGeometryDash({ onBackToMenu }) {
 
     return () => {
       running = false;
+      gdSync.destroy();
       gdHud.classList.add("hidden");
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);

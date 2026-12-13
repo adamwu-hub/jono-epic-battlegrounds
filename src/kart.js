@@ -1,6 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 const CUPS = [
   {
@@ -585,11 +586,73 @@ function startSingleRace({
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", onResize);
 
+  const kartSync = createPartyPlayerSync("kart");
+  const kartRemoteMeshes = new Map();
+
+  function makeKartNameSprite(text) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(13, 17, 23, 0.78)";
+    g.beginPath();
+    g.roundRect(12, 10, 232, 44, 14);
+    g.fill();
+    g.strokeStyle = "#56d364";
+    g.lineWidth = 3;
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.font = "bold 26px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(text || "Player").slice(0, 16), 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sp.scale.set(5.5, 1.4, 1);
+    sp.position.set(0, 3.4, 0);
+    return sp;
+  }
+
   let prev = performance.now();
   function animate(now) {
     if (!running) return;
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
+
+    kartSync.sendState({ x: player.x, y: player.y, z: player.z, angle: player.angle });
+    const activeKartIds = new Set();
+    for (const rp of kartSync.getRemotePlayers()) {
+      if (typeof rp.x !== "number" || typeof rp.z !== "number") continue;
+      activeKartIds.add(rp.id);
+      let entry = kartRemoteMeshes.get(rp.id);
+      if (!entry) {
+        const grp = new THREE.Group();
+        const chassis = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 0.85, 3.4),
+          new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x0e4429, emissiveIntensity: 0.45 })
+        );
+        chassis.position.y = 0.75;
+        grp.add(chassis);
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.65, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf2cc60 })
+        );
+        head.position.set(0, 1.55, -0.2);
+        grp.add(head);
+        grp.add(makeKartNameSprite(rp.name));
+        scene.add(grp);
+        entry = { grp };
+        kartRemoteMeshes.set(rp.id, entry);
+      }
+      entry.grp.position.set(rp.x, rp.y ?? 0, rp.z);
+      entry.grp.rotation.y = rp.angle || 0;
+    }
+    for (const [id, entry] of kartRemoteMeshes.entries()) {
+      if (!activeKartIds.has(id)) {
+        scene.remove(entry.grp);
+        kartRemoteMeshes.delete(id);
+      }
+    }
 
     if (countdown > 0) {
       countdown -= dt;
@@ -811,6 +874,7 @@ function startSingleRace({
 
   return () => {
     running = false;
+    kartSync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);

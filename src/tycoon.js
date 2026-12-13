@@ -1,4 +1,5 @@
 import { sfx } from "./audio.js";
+import { createPartyPlayerSync } from "./lobby.js";
 
 export function startTycoon({ onBackToMenu }) {
   const root = document.getElementById("tycoon-root");
@@ -697,8 +698,13 @@ export function startTycoon({ onBackToMenu }) {
   canvas.addEventListener("contextmenu", onContextMenu);
   window.addEventListener("resize", onResize);
 
-  function cleanup() {
+  const tySync = createPartyPlayerSync("tycoon");
+  let cleanedUp = false;
+  function cleanup(silent = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
     state.running = false;
+    tySync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("mousemove", onMouseMove);
@@ -707,9 +713,9 @@ export function startTycoon({ onBackToMenu }) {
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");
-    onBackToMenu();
+    if (!silent) onBackToMenu();
   }
-  exitBtn.onclick = cleanup;
+  exitBtn.onclick = () => cleanup(false);
 
   function updateSimulation(dt) {
     // Day / Upkeep Cycle
@@ -1288,6 +1294,22 @@ export function startTycoon({ onBackToMenu }) {
       }
     }
 
+    // Remote Party Builders
+    for (const rp of tySync.getRemotePlayers()) {
+      if (!Number.isFinite(rp.x) || !Number.isFinite(rp.y)) continue;
+      ctx.save();
+      ctx.strokeStyle = "#56d364";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(rp.x - 16, rp.y - 16, 32, 32);
+      ctx.fillStyle = "rgba(13,17,23,0.85)";
+      ctx.fillRect(rp.x - 42, rp.y - 38, 84, 18);
+      ctx.fillStyle = "#56d364";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(rp.name || "Builder", rp.x, rp.y - 25);
+      ctx.restore();
+    }
+
     // Build Placement Ghost
     if (state.hoverTile && state.tool !== "select" && state.tool !== "bulldoze") {
       const def = STRUCTURES[state.tool];
@@ -1330,6 +1352,10 @@ export function startTycoon({ onBackToMenu }) {
       updateSimulation(realDt * state.speed);
     }
 
+    const syncX = state.hoverTile ? state.hoverTile.gx * TILE + TILE / 2 : state.camX;
+    const syncY = state.hoverTile ? state.hoverTile.gy * TILE + TILE / 2 : state.camY;
+    tySync.sendState({ x: syncX, y: syncY });
+
     render();
 
     hudRefresh += realDt;
@@ -1348,4 +1374,5 @@ export function startTycoon({ onBackToMenu }) {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+  return () => cleanup(true);
 }

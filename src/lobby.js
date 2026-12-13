@@ -68,7 +68,9 @@ export function getPlayerProfile() {
 }
 
 export function getPartyMembers() {
-  return isHostingParty ? [...partyMembers] : [];
+  if (isHostingParty) return [...partyMembers];
+  if (joinedRoom) return (joinedRoom.members || []).filter((m) => m.id !== selfId);
+  return [];
 }
 
 export function getRoomContext() {
@@ -76,18 +78,181 @@ export function getRoomContext() {
     return { roomId: selfId, isHost: true, myId: selfId, members: partyMembers };
   }
   if (joinedRoom) {
-    return { roomId: joinedRoom.roomId, isHost: false, myId: selfId, members: [] };
+    return { roomId: joinedRoom.roomId, isHost: false, myId: selfId, members: joinedRoom.members || [] };
   }
   return null;
 }
 
+export function createPartyPlayerSync(gameId) {
+  const remotePlayers = new Map();
+  let syncChan = null;
+  let lastBcSend = 0;
+  let lastHttpSend = 0;
+  let lastSentState = null;
+  let destroyed = false;
+  let apiSupported = true;
+
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      syncChan = new BroadcastChannel(`eb_sync_${gameId}`);
+      syncChan.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.id === selfId || msg.type !== "pstate") return;
+        remotePlayers.set(msg.id, {
+          id: msg.id,
+          name: msg.name || "Player",
+          ...(msg.state || {}),
+          ts: Date.now(),
+        });
+      };
+    }
+  } catch {}
+
+  const roomCtx = getRoomContext();
+  let pollTimer = null;
+  if (roomCtx) {
+    pollTimer = setInterval(async () => {
+      if (destroyed || !apiSupported) return;
+      try {
+        const res = await fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`);
+        if (!res.ok) {
+          if (res.status === 404) apiSupported = false;
+          return;
+        }
+        const data = await res.json();
+        const states = data.room?.playerStates || {};
+        const now = Date.now();
+        for (const [pid, ps] of Object.entries(states)) {
+          if (pid === selfId || ps.game !== gameId) continue;
+          remotePlayers.set(pid, {
+            id: pid,
+            name: ps.name || "Player",
+            ...(ps.state || {}),
+            ts: now,
+          });
+        }
+      } catch {}
+    }, 180);
+  }
+
+  const keepAliveTimer = setInterval(() => {
+    if (destroyed || !lastSentState || (!isHostingParty && !joinedRoom)) return;
+    const name = profile.username || "Player";
+    if (syncChan) {
+      try {
+        syncChan.postMessage({ type: "pstate", id: selfId, name, state: lastSentState });
+      } catch {}
+    }
+  }, 1000);
+
+  return {
+    isActive() {
+      return isHostingParty || Boolean(joinedRoom);
+    },
+    sendState(state) {
+      if (destroyed || (!isHostingParty && !joinedRoom)) return;
+      lastSentState = state;
+      const now = performance.now();
+      const name = profile.username || "Player";
+      if (syncChan && now - lastBcSend >= 40) {
+        lastBcSend = now;
+        try {
+          syncChan.postMessage({ type: "pstate", id: selfId, name, state });
+        } catch {}
+      }
+      const ctx = getRoomContext();
+      if (ctx && apiSupported && now - lastHttpSend >= 160) {
+        lastHttpSend = now;
+        fetch(`/api/room?roomId=${encodeURIComponent(ctx.roomId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "pstate", id: selfId, name, game: gameId, state }),
+        })
+          .then((r) => {
+            if (r.status === 404) apiSupported = false;
+          })
+          .catch(() => {});
+      }
+    },
+    getRemotePlayers() {
+      const now = Date.now();
+      for (const [id, p] of remotePlayers.entries()) {
+        if (now - (p.ts || 0) > 15000) remotePlayers.delete(id);
+      }
+      return [...remotePlayers.values()];
+    },
+    destroy() {
+      destroyed = true;
+      lastSentState = null;
+      clearInterval(keepAliveTimer);
+      if (pollTimer) clearInterval(pollTimer);
+      if (syncChan) {
+        try {
+          syncChan.close();
+        } catch {}
+      }
+      remotePlayers.clear();
+    },
+  };
+}
+
+const GAME_LABELS = {
+  catov: "CATOV (Extraction)",
+  royale: "Battle Royale 3D",
+  kart: "Kart 8 (3D Racing)",
+  gd: "Geometry Dash Lite",
+  ctf: "Capture The Flag (3D)",
+  ek: "Exploding Kittens",
+  pk: "Pokémon 3D GO & Raids",
+  rd: "Raiden Strike",
+  tycoon: "Theme Park Tycoon (2D)",
+  town: "Townscaper+ (3D Island)",
+  dino: "Dino Runner+",
+  among: "Among Us",
+};
+
+function buildHostStatePayload() {
+  return {
+    hostPreview: hostPreviewText,
+    members: [{ id: selfId, username: profile.username, nickname: profile.nickname }, ...partyMembers],
+  };
+}
+
+function broadcastHostState() {
+  if (!isHostingParty || !profile.username) return;
+  const statePayload = buildHostStatePayload();
+  if (channel) {
+    channel.postMessage({
+      type: "host_state",
+      roomId: selfId,
+      hostPreview: statePayload.hostPreview,
+      members: statePayload.members,
+    });
+  }
+  fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      type: "state",
+      hostId: selfId,
+      state: statePayload,
+    }),
+  }).catch(() => {});
+}
+
 export function notifyPartyLaunch(gameId) {
-  if (!isHostingParty || partyMembers.length === 0) return;
+  if (!isHostingParty) return;
+  const label = GAME_LABELS[gameId] || gameId;
+  hostPreviewText = `Playing: ${label}`;
+  broadcastHostState();
+  const launchId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const payload = {
     type: "launch",
     roomId: selfId,
     hostId: selfId,
     game: gameId,
+    launchId,
+    state: buildHostStatePayload(),
   };
   fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
     method: "POST",
@@ -95,6 +260,30 @@ export function notifyPartyLaunch(gameId) {
     body: JSON.stringify(payload),
   }).catch(() => {});
   if (channel) channel.postMessage(payload);
+}
+
+export function notifyPartyMenu() {
+  if (isHostingParty) {
+    hostPreviewText = "Browsing Game Menu";
+    broadcastHostState();
+    const payload = {
+      type: "menu",
+      roomId: selfId,
+      hostId: selfId,
+      state: buildHostStatePayload(),
+    };
+    fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+    if (channel) channel.postMessage(payload);
+  } else if (joinedRoom) {
+    joinedRoom.launchedGame = null;
+    joinedRoom.lastLaunchId = null;
+    const gm = document.getElementById("guest-party-modal");
+    if (gm) gm.classList.remove("hidden");
+  }
 }
 
 export function initLobby(onPartyGameLaunch) {
@@ -189,7 +378,10 @@ export function initLobby(onPartyGameLaunch) {
   }
 
   if (globalChatToggle && globalChatPanel) {
-    globalChatToggle.onclick = () => globalChatPanel.classList.toggle("hidden");
+    globalChatToggle.onclick = () => {
+      globalChatToggle.blur();
+      globalChatPanel.classList.toggle("hidden");
+    };
   }
   if (globalChatSend) globalChatSend.onclick = sendGlobalChat;
   if (globalChatInput) {
@@ -272,6 +464,8 @@ export function initLobby(onPartyGameLaunch) {
     const nickPart = profile.nickname ? ` (NickName: ${profile.nickname})` : "";
     const modePart = isHostingParty
       ? `Party Host (${1 + partyMembers.length} / 15 Real Players)`
+      : joinedRoom
+      ? `In ${joinedRoom.hostName}'s Party`
       : "Singleplayer";
     startBannerEl.textContent = `Playing as ${profile.username}${nickPart} • ${modePart}`;
   }
@@ -312,7 +506,9 @@ export function initLobby(onPartyGameLaunch) {
   function renderGuestPartyModal() {
     if (!joinedRoom) return;
     const gm = getOrCreateGuestModal();
-    gm.classList.remove("hidden");
+    if (!joinedRoom.launchedGame) {
+      gm.classList.remove("hidden");
+    }
     gm.querySelector("#gp-title").textContent = `👑 IN ${joinedRoom.hostName.toUpperCase()}'S PARTY`;
     gm.querySelector("#gp-host-screen").textContent = joinedRoom.hostPreview || "Browsing Game Menu...";
     const list = gm.querySelector("#gp-members");
@@ -324,10 +520,28 @@ export function initLobby(onPartyGameLaunch) {
 
   if (startScreen) {
     startScreen.querySelectorAll("button.primary-btn").forEach((btn) => {
-      btn.addEventListener("mouseenter", () => {
-        if (isHostingParty) hostPreviewText = `Viewing: ${btn.textContent.trim()}`;
-      });
+      const updatePreview = () => {
+        if (isHostingParty) {
+          hostPreviewText = `Viewing: ${btn.textContent.trim()}`;
+          broadcastHostState();
+        }
+      };
+      btn.addEventListener("mouseenter", updatePreview);
+      btn.addEventListener("focus", updatePreview);
     });
+  }
+
+  function launchGuestIntoGame(gameId, launchKey) {
+    if (!joinedRoom || !gameId) return;
+    if (joinedRoom.lastLaunchId === launchKey) return;
+    joinedRoom.lastLaunchId = launchKey;
+    joinedRoom.launchedGame = gameId;
+    const gm = document.getElementById("guest-party-modal");
+    if (gm) gm.classList.add("hidden");
+    if (gateModal) gateModal.classList.add("hidden");
+    if (partyModal) partyModal.classList.add("hidden");
+    if (startScreen) startScreen.classList.add("hidden");
+    if (onLaunchCallback) onLaunchCallback(gameId);
   }
 
   function sendHeartbeat() {
@@ -341,14 +555,6 @@ export function initLobby(onPartyGameLaunch) {
         nickname: profile.nickname || profile.username,
         game: gameLabel,
       });
-      if (isHostingParty && partyMembers.length > 0) {
-        channel.postMessage({
-          type: "host_state",
-          roomId: selfId,
-          hostPreview: hostPreviewText,
-          members: [{ id: selfId, username: profile.username, nickname: profile.nickname }, ...partyMembers],
-        });
-      }
     }
     fetch("/api/lobby", {
       method: "POST",
@@ -361,19 +567,8 @@ export function initLobby(onPartyGameLaunch) {
         game: gameLabel,
       }),
     }).catch(() => {});
-    if (isHostingParty && partyMembers.length > 0) {
-      fetch(`/api/room?roomId=${encodeURIComponent(selfId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "state",
-          hostId: selfId,
-          state: {
-            hostPreview: hostPreviewText,
-            members: [{ id: selfId, username: profile.username, nickname: profile.nickname }, ...partyMembers],
-          },
-        }),
-      }).catch(() => {});
+    if (isHostingParty) {
+      broadcastHostState();
     }
   }
 
@@ -405,7 +600,10 @@ export function initLobby(onPartyGameLaunch) {
               added = true;
             }
           }
-          if (added) updateStartBanner();
+          if (added) {
+            updateStartBanner();
+            broadcastHostState();
+          }
         }
       }
       if (joinedRoom && !isHostingParty) {
@@ -417,11 +615,12 @@ export function initLobby(onPartyGameLaunch) {
             joinedRoom.members = rData.room.state.members || joinedRoom.members;
             renderGuestPartyModal();
           }
-          if (rData.room && rData.room.game && joinedRoom.launchedGame !== rData.room.game) {
-            joinedRoom.launchedGame = rData.room.game;
-            const gm = document.getElementById("guest-party-modal");
-            if (gm) gm.classList.add("hidden");
-            if (onLaunchCallback) onLaunchCallback(rData.room.game);
+          if (rData.room && rData.room.game) {
+            const launchKey = rData.room.launchId || rData.room.game;
+            launchGuestIntoGame(rData.room.game, launchKey);
+          } else if (rData.room && !rData.room.game) {
+            joinedRoom.launchedGame = null;
+            joinedRoom.lastLaunchId = null;
           }
         }
       }
@@ -466,7 +665,10 @@ export function initLobby(onPartyGameLaunch) {
     invModal.querySelector("#inv-accept-btn").onclick = () => {
       activeInviteKey = null;
       invModal.classList.add("hidden");
-      joinedRoom = { roomId: fromId, hostId: fromId, hostName: fromUsername, hostPreview: "Browsing Game Menu...", members: [], launchedGame: null };
+      if (gateModal) gateModal.classList.add("hidden");
+      if (partyModal) partyModal.classList.add("hidden");
+      if (startScreen) startScreen.classList.remove("hidden");
+      joinedRoom = { roomId: fromId, hostId: fromId, hostName: fromUsername, hostPreview: "Browsing Game Menu...", members: [], launchedGame: null, lastLaunchId: null };
       isHostingParty = false;
       fetch("/api/lobby", {
         method: "POST",
@@ -515,18 +717,20 @@ export function initLobby(onPartyGameLaunch) {
           partyMembers.push(msg.member);
           if (!partyModal.classList.contains("hidden")) renderPartyModal();
           updateStartBanner();
+          broadcastHostState();
         }
       } else if (msg.type === "host_state" && joinedRoom && msg.roomId === joinedRoom.roomId) {
         joinedRoom.hostPreview = msg.hostPreview;
         joinedRoom.members = msg.members;
         renderGuestPartyModal();
+      } else if (msg.type === "menu" && joinedRoom && msg.roomId === joinedRoom.roomId) {
+        joinedRoom.launchedGame = null;
+        joinedRoom.lastLaunchId = null;
+        if (msg.state?.hostPreview) joinedRoom.hostPreview = msg.state.hostPreview;
+        renderGuestPartyModal();
       } else if (msg.type === "launch" && joinedRoom && msg.roomId === joinedRoom.roomId) {
-        if (joinedRoom.launchedGame !== msg.game) {
-          joinedRoom.launchedGame = msg.game;
-          const gm = document.getElementById("guest-party-modal");
-          if (gm) gm.classList.add("hidden");
-          if (onLaunchCallback) onLaunchCallback(msg.game);
-        }
+        const launchKey = msg.launchId || msg.game;
+        launchGuestIntoGame(msg.game, launchKey);
       } else if (msg.type === "global_chat" && msg.msg) {
         pushGlobalChatMsg(msg.msg);
       }
@@ -623,21 +827,27 @@ export function initLobby(onPartyGameLaunch) {
   hostBtn.onclick = async () => {
     if (!(await saveProfileFromInputs())) return;
     isHostingParty = true;
+    hostPreviewText = "In Party Lobby (Inviting Players)";
     gateModal.classList.add("hidden");
     renderPartyModal();
     partyModal.classList.remove("hidden");
+    broadcastHostState();
   };
 
   partyCloseBtn.onclick = () => {
     partyModal.classList.add("hidden");
+    hostPreviewText = "Browsing Game Menu";
     updateStartBanner();
     startScreen.classList.remove("hidden");
+    broadcastHostState();
   };
 
   partyLaunchBtn.onclick = () => {
     partyModal.classList.add("hidden");
+    hostPreviewText = "Browsing Game Menu";
     updateStartBanner();
     startScreen.classList.remove("hidden");
+    broadcastHostState();
   };
 
   partyBackGateBtn.onclick = () => {

@@ -1,6 +1,6 @@
 import { sfx } from "./audio.js";
 import { recordMaxStat } from "./leaderboard.js";
-import { getPartyMembers, getPlayerProfile } from "./lobby.js";
+import { getPartyMembers, getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
 
 const RAIDEN_SAVE_KEY = "eb_raiden_save_v1";
 
@@ -156,6 +156,7 @@ export function startRaiden({ onBackToMenu }) {
   let tankSpawnTimer = 1.2;
 
   const partyColors = ["#56d364", "#f2cc60", "#d2a8ff", "#ffa657", "#79c0ff", "#ff7eb6"];
+  const rdSync = createPartyPlayerSync("rd");
   const partyAllies = getPartyMembers().map((m, idx) => ({
     id: m.id,
     name: m.username,
@@ -534,9 +535,24 @@ export function startRaiden({ onBackToMenu }) {
     }
 
     // Party Allies (from Host Party, up to 15 total players!)
+    rdSync.sendState({ x: player.x / Math.max(1, viewport.width), y: player.y / Math.max(1, viewport.height), hp: player.hp, maxHp: player.maxHp });
+    const remoteById = new Map(rdSync.getRemotePlayers().map((rp) => [rp.id, rp]));
     partyAllies.forEach((ally, idx) => {
       ally.fireCd = Math.max(0, ally.fireCd - dt);
       ally.invuln = Math.max(0, ally.invuln - dt);
+      const remote = remoteById.get(ally.id);
+      if (remote && typeof remote.x === "number" && typeof remote.y === "number") {
+        const rx = remote.x * viewport.width;
+        const ry = remote.y * viewport.height;
+        ally.x += (rx - ally.x) * Math.min(1, dt * 15);
+        ally.y += (ry - ally.y) * Math.min(1, dt * 15);
+        if (typeof remote.hp === "number") ally.hp = remote.hp;
+        if (ally.fireCd <= 0 && ally.hp > 0) {
+          ally.fireCd = 0.19;
+          pBullets.push({ x: ally.x, y: ally.y - 14, vx: 0, vy: -720, dmg: 12 + save.hullLv, color: ally.color, r: 3.5 });
+        }
+        return;
+      }
       if (ally.hp <= 0) {
         ally.deadTimer -= dt;
         if (ally.deadTimer <= 0 && player.hp > 0) {
@@ -1142,15 +1158,16 @@ export function startRaiden({ onBackToMenu }) {
   }
 
   const onKeyDown = (e) => {
+    if (rdHud.classList.contains("hidden")) return;
     const k = e.key.toLowerCase();
     if (k === "w") keys.w = true;
     if (k === "s") keys.s = true;
     if (k === "a") keys.a = true;
     if (k === "d") keys.d = true;
-    if (e.key === "ArrowUp") p2Keys.up = true;
-    if (e.key === "ArrowDown") p2Keys.down = true;
-    if (e.key === "ArrowLeft") p2Keys.left = true;
-    if (e.key === "ArrowRight") p2Keys.right = true;
+    if (e.key === "ArrowUp") { e.preventDefault(); p2Keys.up = true; }
+    if (e.key === "ArrowDown") { e.preventDefault(); p2Keys.down = true; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); p2Keys.left = true; }
+    if (e.key === "ArrowRight") { e.preventDefault(); p2Keys.right = true; }
     if (!coopEnabled) {
       if (e.key === "ArrowUp") keys.w = true;
       if (e.key === "ArrowDown") keys.s = true;
@@ -1167,6 +1184,7 @@ export function startRaiden({ onBackToMenu }) {
     }
   };
   const onKeyUp = (e) => {
+    if (rdHud.classList.contains("hidden")) return;
     const k = e.key.toLowerCase();
     if (k === "w") keys.w = false;
     if (k === "s") keys.s = false;
@@ -1178,6 +1196,7 @@ export function startRaiden({ onBackToMenu }) {
     if (e.key === "ArrowRight") { p2Keys.right = false; keys.d = false; }
   };
   const onMouseMove = (e) => {
+    if (rdHud.classList.contains("hidden")) return;
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     mouse.active = true;
@@ -1185,6 +1204,7 @@ export function startRaiden({ onBackToMenu }) {
 
   function cleanup() {
     if (animId) cancelAnimationFrame(animId);
+    rdSync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("mousemove", onMouseMove);
@@ -1201,6 +1221,7 @@ export function startRaiden({ onBackToMenu }) {
 
   if (coopBtn) {
     coopBtn.onclick = () => {
+      coopBtn.blur();
       coopEnabled = !coopEnabled;
       coopBtn.textContent = coopEnabled ? "2P Co-Op: ON" : "2P Co-Op: OFF";
       coopBtn.style.background = coopEnabled ? "rgba(86,211,100,0.25)" : "";
@@ -1212,11 +1233,12 @@ export function startRaiden({ onBackToMenu }) {
       }
     };
   }
-  hangarBtn.onclick = () => openHangar(false);
-  hangarCloseBtn.onclick = () => { hangarOpen = false; hangarModal.classList.add("hidden"); };
-  nextLvlBtn.onclick = () => { hangarOpen = false; hangarModal.classList.add("hidden"); startLevel(currentLevel); };
+  hangarBtn.onclick = () => { hangarBtn.blur(); openHangar(false); };
+  hangarCloseBtn.onclick = () => { hangarCloseBtn.blur(); hangarOpen = false; hangarModal.classList.add("hidden"); };
+  nextLvlBtn.onclick = () => { nextLvlBtn.blur(); hangarOpen = false; hangarModal.classList.add("hidden"); startLevel(currentLevel); };
   exitBtn.onclick = () => { cleanup(); onBackToMenu(); };
 
   startLevel(currentLevel);
   animId = requestAnimationFrame(loop);
+  return cleanup;
 }

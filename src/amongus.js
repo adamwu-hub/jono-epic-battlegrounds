@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { getPlayerProfile } from "./lobby.js";
+import { getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
 
 const COLORS = [
   { name: "Red", hex: "#e63946" },
@@ -57,6 +57,7 @@ export function startAmongUs({ onBackToMenu }) {
   const canvas2d = document.getElementById("game-canvas");
   const hud = document.getElementById("hud");
   if (!root) return;
+  const amongSync = createPartyPlayerSync("among");
 
   if (canvas2d) canvas2d.classList.add("hidden");
   if (hud) hud.classList.add("hidden");
@@ -119,7 +120,11 @@ export function startAmongUs({ onBackToMenu }) {
     <div id="au-meeting" class="hidden" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,11,16,0.88);z-index:30;">
       <div class="panel" style="max-width:640px;width:94%;text-align:left;">
         <h2 id="au-meet-title" style="color:#f2cc60;margin-bottom:4px;">🚨 EMERGENCY MEETING!</h2>
-        <div id="au-meet-chat" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;height:110px;overflow-y:auto;font-size:12px;margin-bottom:10px;"></div>
+        <div id="au-meet-chat" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;height:135px;overflow-y:auto;font-size:12px;margin-bottom:8px;display:flex;flex-direction:column;gap:4px;"></div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <input id="au-chat-input" type="text" maxlength="120" placeholder="Discuss who is sus (e.g. 'Red is sus', 'Where?', 'Skip')..." style="flex:1;padding:7px 10px;border-radius:7px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:12px;" />
+          <button id="au-chat-send" type="button" class="mini-btn" style="background:#1f6feb;color:#fff;border-color:#1f6feb;padding:7px 14px;font-weight:800;">SEND</button>
+        </div>
         <div id="au-vote-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;"></div>
         <button id="au-skip-vote" class="secondary-btn" style="margin:0;width:100%;">SKIP VOTE</button>
       </div>
@@ -190,7 +195,11 @@ export function startAmongUs({ onBackToMenu }) {
   let completedTasks = 0;
   let killCooldown = 10;
   let sabCooldown = 15;
+  let emergencyCooldown = 22;
   let lightsSabotaged = false;
+  let meetingSuspicions = new Map();
+  let lastBodyRoom = null;
+  let sightingTimer = 0;
 
   root.querySelectorAll("[data-role]").forEach((btn) => {
     btn.onclick = () => {
@@ -200,7 +209,20 @@ export function startAmongUs({ onBackToMenu }) {
   });
 
   function getRoomAt(x, y) {
-    return ROOMS.find((rm) => x >= rm.x && x <= rm.x + rm.w && y >= rm.y && y <= rm.y + rm.h) || ROOMS[0];
+    const exact = ROOMS.find((rm) => x >= rm.x && x <= rm.x + rm.w && y >= rm.y && y <= rm.y + rm.h);
+    if (exact) return exact;
+    let best = ROOMS[0];
+    let bestDist = Infinity;
+    for (const rm of ROOMS) {
+      const cx = Math.max(rm.x, Math.min(x, rm.x + rm.w));
+      const cy = Math.max(rm.y, Math.min(y, rm.y + rm.h));
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = rm;
+      }
+    }
+    return best;
   }
 
   function findWaypointPath(fromX, fromY, destRoom) {
@@ -217,15 +239,20 @@ export function startAmongUs({ onBackToMenu }) {
       if (cur.id === destRoom.id) { roomChain = path; break; }
       for (const nxt of ROOMS) {
         if (visited.has(nxt.id)) continue;
-        const touches = cur.x <= nxt.x + nxt.w + 2 && cur.x + cur.w + 2 >= nxt.x && cur.y <= nxt.y + nxt.h + 2 && cur.y + cur.h + 2 >= nxt.y;
-        if (touches) {
+        const ox1 = Math.max(cur.x, nxt.x);
+        const ox2 = Math.min(cur.x + cur.w, nxt.x + nxt.w);
+        const oy1 = Math.max(cur.y, nxt.y);
+        const oy2 = Math.min(cur.y + cur.h, nxt.y + nxt.h);
+        const touchesVert = ox2 - ox1 >= -2 && oy2 - oy1 >= 20;
+        const touchesHoriz = oy2 - oy1 >= -2 && ox2 - ox1 >= 20;
+        if (touchesVert || touchesHoriz) {
           visited.add(nxt.id);
           queue.push([...path, nxt]);
         }
       }
     }
-    if (!roomChain) return [{ x: fromX, y: fromY }];
-    const pts = [];
+    if (!roomChain) return [{ x: startRoom.x + startRoom.w / 2, y: startRoom.y + startRoom.h / 2 }];
+    const pts = [{ x: startRoom.x + startRoom.w / 2, y: startRoom.y + startRoom.h / 2 }];
     for (let i = 0; i < roomChain.length - 1; i++) {
       const a = roomChain[i];
       const b = roomChain[i + 1];
@@ -233,8 +260,8 @@ export function startAmongUs({ onBackToMenu }) {
       const ox2 = Math.min(a.x + a.w, b.x + b.w);
       const oy1 = Math.max(a.y, b.y);
       const oy2 = Math.min(a.y + a.h, b.y + b.h);
-      const doorX = ox1 <= ox2 ? (ox1 + ox2) / 2 : a.x + a.w / 2;
-      const doorY = oy1 <= oy2 ? (oy1 + oy2) / 2 : a.y + a.h / 2;
+      const doorX = ox1 <= ox2 ? (ox1 + ox2) / 2 : Math.abs(a.x + a.w - b.x) < Math.abs(b.x + b.w - a.x) ? b.x : a.x;
+      const doorY = oy1 <= oy2 ? (oy1 + oy2) / 2 : Math.abs(a.y + a.h - b.y) < Math.abs(b.y + b.h - a.y) ? b.y : a.y;
       pts.push({ x: doorX, y: doorY });
       pts.push({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
     }
@@ -263,6 +290,7 @@ export function startAmongUs({ onBackToMenu }) {
     lightsSabotaged = false;
     killCooldown = 10;
     sabCooldown = 12;
+    emergencyCooldown = 22;
 
     const myName = getPlayerProfile().username || "You";
     const impIdx = chosenRolePref === "impostor" ? 0 : chosenRolePref === "crew" ? 1 + Math.floor(Math.random() * 9) : Math.floor(Math.random() * 10);
@@ -287,6 +315,7 @@ export function startAmongUs({ onBackToMenu }) {
         waitTimer: Math.random() * 1.5,
         aiKillCd: 12 + Math.random() * 8,
         lastRoom: "CAFETERIA",
+        sightings: [],
       };
     });
 
@@ -345,29 +374,202 @@ export function startAmongUs({ onBackToMenu }) {
     else sfx.kill();
   }
 
-  function startMeeting(titleText) {
+  function appendMeetChat(senderName, color, text) {
+    const chatEl = document.getElementById("au-meet-chat");
+    if (!chatEl) return;
+    const line = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.style.color = color || "#e6edf3";
+    strong.textContent = `${senderName}: `;
+    const span = document.createElement("span");
+    span.textContent = text;
+    line.append(strong, span);
+    chatEl.appendChild(line);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function handleMeetingChatSubmit() {
+    if (phase !== "meeting") return;
+    const inputEl = document.getElementById("au-chat-input");
+    if (!inputEl) return;
+    const raw = inputEl.value.trim();
+    if (!raw) return;
+    inputEl.value = "";
+    const me = actors[0];
+    appendMeetChat(me ? me.name : "You", me ? me.color : "#58a6ff", raw);
+
+    const lower = raw.toLowerCase();
+    const aliveBots = actors.filter((a) => !a.isPlayer && a.alive);
+    if (aliveBots.length === 0) return;
+
+    const mentioned = actors.find(
+      (a) =>
+        !a.isPlayer &&
+        (lower.includes(a.name.toLowerCase()) || (a.colorName && lower.includes(a.colorName.toLowerCase())))
+    );
+    const mentionedRoom = ROOMS.find((rm) => rm.name && lower.includes(rm.name.toLowerCase().slice(0, 5)));
+    const isAccusation = /\b(sus|impostor|imp|vent|vented|kill|killed|vote|lying|lie|fake|chase|chasing|self)\b/.test(lower);
+    const isClear = /\b(safe|clean|clear|innocent|trust|good|vouch)\b/.test(lower);
+    const isWhere = /\b(where|body|report)\b/.test(lower);
+    const isWho = /\b(who|proof|why|idea|ideas|think|lead)\b/.test(lower);
+    const isSkip = /\b(skip)\b/.test(lower);
+
+    if (mentioned && isAccusation) {
+      meetingSuspicions.set(mentioned.id, (meetingSuspicions.get(mentioned.id) || 0) + 3);
+      if (mentioned.alive) {
+        const witness = aliveBots.find((b) => b.id !== mentioned.id && b.sightings?.some((s) => s.id === mentioned.id));
+        const defense =
+          mentioned.role === "impostor"
+            ? `No way! I was in ${mentioned.lastRoom} doing tasks. Why are you framing me?`
+            : witness
+            ? `Wait no! I'm crew—${witness.name} literally saw me in ${mentioned.lastRoom}!`
+            : `Not me! I was in ${mentioned.lastRoom} the whole round.`;
+        setTimeout(() => {
+          if (phase === "meeting" && mentioned.alive) appendMeetChat(mentioned.name, mentioned.color, defense);
+        }, 320);
+      }
+      const others = aliveBots.filter((b) => b.id !== mentioned.id);
+      if (others.length > 0) {
+        const sawMentioned = others.find((b) => b.sightings?.some((s) => s.id === mentioned.id));
+        const responder = sawMentioned || others[Math.floor(Math.random() * others.length)];
+        const sighting = responder.sightings?.find((s) => s.id === mentioned.id);
+        let reply;
+        if (sighting && lastBodyRoom && sighting.room === lastBodyRoom) {
+          meetingSuspicions.set(mentioned.id, (meetingSuspicions.get(mentioned.id) || 0) + 2);
+          reply = `Wait... I actually saw ${mentioned.name} near ${lastBodyRoom} where the body was! Voting ${mentioned.name}.`;
+        } else if (sighting && sighting.room !== lastBodyRoom) {
+          reply = `Hold on, I saw ${mentioned.name} over in ${sighting.room} earlier. Are you sure?`;
+        } else if (Math.random() < 0.55) {
+          meetingSuspicions.set(mentioned.id, (meetingSuspicions.get(mentioned.id) || 0) + 2);
+          reply = `I didn't see ${mentioned.name} anywhere near tasks, I'll trust ${me ? me.name : "you"} and vote ${mentioned.name}.`;
+        } else {
+          reply = `Any actual proof on ${mentioned.name}? I don't want to eject a crewmate.`;
+        }
+        setTimeout(() => {
+          if (phase === "meeting" && responder.alive) appendMeetChat(responder.name, responder.color, reply);
+        }, 720);
+      }
+    } else if (mentioned && isClear) {
+      meetingSuspicions.set(mentioned.id, Math.max(0, (meetingSuspicions.get(mentioned.id) || 0) - 2));
+      const responder = aliveBots.find((b) => b.id !== mentioned.id) || aliveBots[0];
+      setTimeout(() => {
+        if (phase === "meeting" && responder.alive) {
+          appendMeetChat(responder.name, responder.color, `Got it, I'll cross ${mentioned.name} off my sus list.`);
+        }
+      }, 420);
+    } else if (mentionedRoom && /\b(i was|was in|im in|i'm in)\b/.test(lower)) {
+      const sawMe = aliveBots.find((b) => b.sightings?.some((s) => s.id === 0 && s.room === mentionedRoom.name));
+      const responder = sawMe || aliveBots[Math.floor(Math.random() * aliveBots.length)];
+      const reply = sawMe
+        ? `Yep, I can vouch! I saw you in ${mentionedRoom.name}.`
+        : `Hmm, I passed near ${responder.lastRoom}, didn't see you in ${mentionedRoom.name}.`;
+      setTimeout(() => {
+        if (phase === "meeting" && responder.alive) appendMeetChat(responder.name, responder.color, reply);
+      }, 450);
+    } else if (isWhere) {
+      if (lastBodyRoom) {
+        const responder = aliveBots[0];
+        setTimeout(() => {
+          if (phase === "meeting" && responder.alive) {
+            appendMeetChat(responder.name, responder.color, `Body was found in ${lastBodyRoom}!`);
+          }
+        }, 280);
+      }
+      const picks = [...aliveBots].sort(() => Math.random() - 0.5).slice(0, 2);
+      picks.forEach((b, idx) => {
+        const lastSeen = b.sightings?.[b.sightings.length - 1];
+        const msg = lastSeen
+          ? `I was in ${b.lastRoom} — I passed ${lastSeen.name} in ${lastSeen.room}.`
+          : `I was alone doing tasks in ${b.lastRoom}.`;
+        setTimeout(() => {
+          if (phase === "meeting" && b.alive) appendMeetChat(b.name, b.color, msg);
+        }, 520 + idx * 360);
+      });
+    } else if (isWho) {
+      const suspectBot = aliveBots.find((b) => lastBodyRoom && b.sightings?.some((s) => s.room === lastBodyRoom));
+      const responder = suspectBot || aliveBots[Math.floor(Math.random() * aliveBots.length)];
+      const lastSeen = responder.sightings?.[responder.sightings.length - 1];
+      const msg =
+        suspectBot && lastSeen
+          ? `I saw ${lastSeen.name} near ${lastBodyRoom} before the meeting, seems kinda sus.`
+          : lastSeen
+          ? `Only person I saw recently was ${lastSeen.name} in ${lastSeen.room}.`
+          : `No solid proof yet—maybe check who was near ${lastBodyRoom || "Electrical"}?`;
+      setTimeout(() => {
+        if (phase === "meeting" && responder.alive) appendMeetChat(responder.name, responder.color, msg);
+      }, 420);
+    } else if (isSkip) {
+      meetingSuspicions.set("skip", (meetingSuspicions.get("skip") || 0) + 2);
+      const responder = aliveBots[Math.floor(Math.random() * aliveBots.length)];
+      setTimeout(() => {
+        if (phase === "meeting" && responder.alive) {
+          appendMeetChat(responder.name, responder.color, `Agreed, skipping for now until we catch someone.`);
+        }
+      }, 400);
+    } else {
+      const responder = aliveBots[Math.floor(Math.random() * aliveBots.length)];
+      const lastSeen = responder.sightings?.[responder.sightings.length - 1];
+      const generic = [
+        lastSeen ? `I was in ${responder.lastRoom} and saw ${lastSeen.name} nearby.` : `I was in ${responder.lastRoom}, didn't see anyone.`,
+        lastBodyRoom ? `Anyone near ${lastBodyRoom} before the report?` : `Stick together in pairs so the impostor can't pick us off!`,
+        `Who do we think is acting sus?`,
+      ];
+      setTimeout(() => {
+        if (phase === "meeting" && responder.alive) {
+          appendMeetChat(responder.name, responder.color, generic[Math.floor(Math.random() * generic.length)]);
+        }
+      }, 420);
+    }
+  }
+
+  function startMeeting(titleText, bodyRoom = null) {
     if (phase !== "playing") return;
     phase = "meeting";
+    lastBodyRoom = bodyRoom;
     bodies = [];
+    meetingSuspicions = new Map();
     sfx.bossRoar();
     document.getElementById("au-meet-title").textContent = titleText;
     const chatEl = document.getElementById("au-meet-chat");
     const voteGrid = document.getElementById("au-vote-grid");
     chatEl.innerHTML = "";
 
-    const imp = actors.find((a) => a.role === "impostor");
+    const aliveNames = actors.filter((a) => a.alive && !a.isPlayer);
     for (const a of actors) {
       if (!a.alive || a.isPlayer) continue;
-      const line = document.createElement("div");
-      const msg =
-        a.role === "impostor"
-          ? `I was in ${a.lastRoom}, definitely not me!`
-          : Math.random() < 0.35 && imp
-          ? `${imp.name} was acting kinda sus near ${imp.lastRoom}...`
-          : `I'm doing tasks in ${a.lastRoom}.`;
-      line.innerHTML = `<strong style="color:${a.color};">${a.name}:</strong> ${msg}`;
-      chatEl.appendChild(line);
+      let msg;
+      if (a.role === "impostor") {
+        const alibiLines = [
+          `I was in ${a.lastRoom} doing tasks, definitely not me!`,
+          `Where was the body? I was in ${a.lastRoom}.`,
+          `Everyone check ${a.lastRoom}, I was just there.`,
+        ];
+        msg = alibiLines[Math.floor(Math.random() * alibiLines.length)];
+      } else {
+        const randOther = aliveNames.filter((x) => x.id !== a.id);
+        const randomPeer = randOther.length > 0 ? randOther[Math.floor(Math.random() * randOther.length)] : null;
+        const crewLines = [
+          `I was doing tasks in ${a.lastRoom}.`,
+          `Did anyone see who was near ${a.lastRoom}?`,
+          randomPeer ? `I passed ${randomPeer.name} earlier, not sure if they're safe.` : `Staying with the group after this.`,
+        ];
+        msg = crewLines[Math.floor(Math.random() * crewLines.length)];
+      }
+      appendMeetChat(a.name, a.color, msg);
     }
+
+    const chatInput = document.getElementById("au-chat-input");
+    const chatSend = document.getElementById("au-chat-send");
+    if (chatInput) {
+      chatInput.value = "";
+      chatInput.onkeydown = (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          handleMeetingChatSubmit();
+        }
+      };
+    }
+    if (chatSend) chatSend.onclick = handleMeetingChatSubmit;
 
     voteGrid.innerHTML = "";
     for (const a of actors) {
@@ -399,14 +601,34 @@ export function startAmongUs({ onBackToMenu }) {
       }
     }
 
+    let topSusId = null;
+    let topSusScore = 0;
+    for (const [id, sc] of meetingSuspicions.entries()) {
+      if (id === "skip") continue;
+      const target = alive.find((p) => p.id === id);
+      if (target && sc > topSusScore) {
+        topSusScore = sc;
+        topSusId = id;
+      }
+    }
+    const skipBias = (meetingSuspicions.get("skip") || 0) >= 2 ? 0.55 : 0.35;
+
     for (const a of alive) {
       if (a.isPlayer) continue;
-      if (Math.random() < 0.35) {
+      if (Math.random() < skipBias && topSusScore < 3) {
         skipVoters.push(a);
         continue;
       }
-      const pool = alive.filter((p) => p !== a);
-      const pick = pool[Math.floor(Math.random() * pool.length)];
+      let pick = null;
+      if (topSusId && topSusId !== a.id && Math.random() < 0.65) {
+        pick = alive.find((p) => p.id === topSusId) || null;
+      } else if (Math.random() < 0.35) {
+        skipVoters.push(a);
+        continue;
+      } else {
+        const pool = alive.filter((p) => p !== a);
+        pick = pool[Math.floor(Math.random() * pool.length)];
+      }
       if (pick) {
         const list = votesByTarget.get(pick.id) || [];
         list.push(a);
@@ -472,6 +694,7 @@ export function startAmongUs({ onBackToMenu }) {
       meetingEl.classList.add("hidden");
       phase = "playing";
       killCooldown = 10;
+      emergencyCooldown = 22;
       checkWinConditions();
     };
   }
@@ -554,7 +777,7 @@ export function startAmongUs({ onBackToMenu }) {
     const me = actors[0];
     if (!me.alive) return;
     const nearBody = bodies.find((b) => Math.hypot(me.x - b.x, me.y - b.y) <= 90);
-    if (nearBody) startMeeting(`💀 DEAD BODY REPORTED (${nearBody.name})!`);
+    if (nearBody) startMeeting(`💀 DEAD BODY REPORTED (${nearBody.name})!`, getRoomName(nearBody.x, nearBody.y));
   }
 
   function tryKill() {
@@ -606,6 +829,7 @@ export function startAmongUs({ onBackToMenu }) {
 
   const keys = {};
   const onKeyDown = (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     const k = e.key.toLowerCase();
     keys[k] = true;
     if (k === "e") tryUse();
@@ -627,21 +851,25 @@ export function startAmongUs({ onBackToMenu }) {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", onResize);
 
-  function cleanup() {
+  let cleanedUp = false;
+  function cleanup(silent = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
     running = false;
+    amongSync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");
-    onBackToMenu();
+    if (!silent) onBackToMenu();
   }
 
   document.getElementById("au-start-btn").onclick = startMatch;
-  document.getElementById("au-lobby-exit").onclick = cleanup;
-  document.getElementById("au-exit-btn").onclick = cleanup;
-  document.getElementById("au-end-exit").onclick = cleanup;
+  document.getElementById("au-lobby-exit").onclick = () => cleanup(false);
+  document.getElementById("au-exit-btn").onclick = () => cleanup(false);
+  document.getElementById("au-end-exit").onclick = () => cleanup(false);
   document.getElementById("au-again-btn").onclick = startMatch;
 
   let prev = performance.now();
@@ -653,6 +881,7 @@ export function startAmongUs({ onBackToMenu }) {
     if (phase === "playing") {
       if (killCooldown > 0) killCooldown -= dt;
       if (sabCooldown > 0) sabCooldown -= dt;
+      if (emergencyCooldown > 0) emergencyCooldown -= dt;
       killBtn.textContent = killCooldown > 0 ? `[K] KILL (${Math.ceil(killCooldown)}s)` : "[K] KILL";
       sabBtn.textContent = sabCooldown > 0 ? `[Q] SABOTAGE (${Math.ceil(sabCooldown)}s)` : "[Q] SABOTAGE";
 
@@ -668,6 +897,25 @@ export function startAmongUs({ onBackToMenu }) {
         if (isInsideWalkable(nx, me.y)) me.x = nx;
         if (isInsideWalkable(me.x, ny)) me.y = ny;
         me.lastRoom = getRoomName(me.x, me.y);
+      }
+
+      // Track real sightings between nearby actors every 0.8s
+      sightingTimer -= dt;
+      if (sightingTimer <= 0) {
+        sightingTimer = 0.8;
+        for (const obs of actors) {
+          if (!obs.alive) continue;
+          if (!obs.sightings) obs.sightings = [];
+          for (const peer of actors) {
+            if (peer === obs || !peer.alive) continue;
+            if (Math.hypot(peer.x - obs.x, peer.y - obs.y) <= 260) {
+              const rm = getRoomName(peer.x, peer.y);
+              obs.sightings = obs.sightings.filter((s) => s.id !== peer.id);
+              obs.sightings.push({ id: peer.id, name: peer.name, room: rm });
+              if (obs.sightings.length > 4) obs.sightings.shift();
+            }
+          }
+        }
       }
 
       // AI Crewmates & Impostor (BFS Room-Graph Pathfinding + Body Reporting!)
@@ -690,24 +938,47 @@ export function startAmongUs({ onBackToMenu }) {
         } else {
           const wp = a.waypoints[0];
           const dist = Math.hypot(wp.x - a.x, wp.y - a.y);
-          if (dist < 14) {
+          if (dist < 7) {
             a.waypoints.shift();
+            a.stuckTimer = 0;
           } else {
+            const prevX = a.x;
+            const prevY = a.y;
             const spd = 165 * dt;
             const nx = a.x + ((wp.x - a.x) / dist) * spd;
             const ny = a.y + ((wp.y - a.y) / dist) * spd;
             if (isInsideWalkable(nx, a.y)) a.x = nx;
             if (isInsideWalkable(a.x, ny)) a.y = ny;
             a.lastRoom = getRoomName(a.x, a.y);
+            if (Math.hypot(a.x - prevX, a.y - prevY) < 15 * dt) {
+              a.stuckTimer = (a.stuckTimer || 0) + dt;
+              if (a.stuckTimer > 0.45) {
+                a.stuckTimer = 0;
+                const curRm = getRoomAt(a.x, a.y);
+                const namedRooms = ROOMS.filter((r) => r.name);
+                const dest = namedRooms[Math.floor(Math.random() * namedRooms.length)];
+                a.waypoints = [{ x: curRm.x + curRm.w / 2, y: curRm.y + curRm.h / 2 }, ...findWaypointPath(curRm.x + curRm.w / 2, curRm.y + curRm.h / 2, dest)];
+              }
+            } else {
+              a.stuckTimer = 0;
+            }
           }
         }
 
-        // AI Crewmates report dead bodies they walk near!
+        // AI Crewmates report dead bodies or call Emergency Meetings in Cafeteria!
         if (a.role === "crew") {
           const seenBody = bodies.find((b) => Math.hypot(b.x - a.x, b.y - a.y) <= 105);
           if (seenBody) {
-            startMeeting(`💀 ${a.name} REPORTED ${seenBody.name}'s BODY!`);
+            startMeeting(`💀 ${a.name} REPORTED ${seenBody.name}'s BODY!`, getRoomName(seenBody.x, seenBody.y));
             break;
+          }
+          if (emergencyCooldown <= 0 && Math.hypot(a.x - 980, a.y - 280) <= 165) {
+            const deadCount = actors.filter((x) => !x.alive).length;
+            const callChance = (lightsSabotaged || deadCount > 0 ? 0.14 : 0.05) * dt;
+            if (Math.random() < callChance) {
+              startMeeting(`🚨 ${a.name} CALLED AN EMERGENCY MEETING!`);
+              break;
+            }
           }
         }
 
@@ -729,7 +1000,7 @@ export function startAmongUs({ onBackToMenu }) {
                 const gb = document.getElementById("au-ghost-btn");
                 const de = document.getElementById("au-death-exit");
                 if (gb) gb.onclick = () => dm.classList.add("hidden");
-                if (de) de.onclick = cleanup;
+                if (de) de.onclick = () => cleanup(false);
               }
               checkWinConditions();
             }
@@ -738,6 +1009,9 @@ export function startAmongUs({ onBackToMenu }) {
       }
 
       // Render Ship & Actors
+      if (me) {
+        amongSync.sendState({ x: me.x, y: me.y, color: me.color, alive: me.alive });
+      }
       ctx.fillStyle = "#05070b";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -809,6 +1083,24 @@ export function startAmongUs({ onBackToMenu }) {
         ctx.fillText(a.name, a.x, a.y - 22);
       }
 
+      // Remote Party Players
+      for (const rp of amongSync.getRemotePlayers()) {
+        if (rp.alive === false || typeof rp.x !== "number" || typeof rp.y !== "number") continue;
+        ctx.fillStyle = rp.color || "#38bdf8";
+        ctx.beginPath();
+        ctx.roundRect(rp.x - 12, rp.y - 16, 24, 30, 8);
+        ctx.fill();
+        ctx.strokeStyle = "#56d364";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#93c5fd";
+        ctx.fillRect(rp.x - 6, rp.y - 11, 14, 8);
+        ctx.fillStyle = "#56d364";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(rp.name || "Player", rp.x, rp.y - 22);
+      }
+
       ctx.restore();
 
       // Vision Fog-of-War
@@ -839,4 +1131,5 @@ export function startAmongUs({ onBackToMenu }) {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+  return () => cleanup(true);
 }
