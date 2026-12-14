@@ -776,6 +776,55 @@ export function initLobby(onPartyGameLaunch) {
         return "GG WP! Good luck in your next match!";
       },
     },
+    B0mbS4fe: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "💣", gradient: "linear-gradient(90deg,#ff7b72,#f2cc60,#ffa657)" });
+        spawnMenuConfetti(["💣", "🐱", "🛡️", "✨"]);
+        return "Defuse Pro Name Tag unlocked! Stay safe from kittens!";
+      },
+    },
+    Sk7B4se: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(200);
+        setNameTag({ badge: "☁️", gradient: "linear-gradient(90deg,#79c0ff,#39c5cf,#ffffff)" });
+        spawnMenuConfetti(["☁️", "🏠", "🚁", "✨"]);
+        return `Sky Architect Tag unlocked + 200 Dino Coins (Total: ${coins ?? 200})!`;
+      },
+    },
+    P4cF3ver: {
+      oneTime: true,
+      run: () => {
+        const cr = addRaidenCredits(200);
+        setNameTag({ badge: "🟡", gradient: "linear-gradient(90deg,#ffe066,#ffa657,#ff5e7e)" });
+        spawnMenuConfetti(["🟡", "👻", "🍒", "⚡"]);
+        return `Fever Chomper Tag unlocked + 200 Raiden Credits (Total: ${cr ?? 200})!`;
+      },
+    },
+    T0w3rM4st3r: {
+      oneTime: true,
+      run: () => {
+        const dust = addPokemonDust(250);
+        setNameTag({ badge: "🏰", gradient: "linear-gradient(90deg,#79c0ff,#d2a8ff,#56d364)" });
+        spawnMenuConfetti(["🏰", "🏹", "⚡", "💎"]);
+        return `Tower Master Tag unlocked + 250 Pokémon Stardust (Total: ${dust ?? 400})!`;
+      },
+    },
+    Am0ngUsSus: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🚀", "🛸", "👀", "📮"]);
+        return "Emergency Meeting! Red looks kinda sus!";
+      },
+    },
+    Ep1cFr1end: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🫶", "💖", "🌟", "🎈"]);
+        return "Epic Battlegrounds wishes you & your friends an awesome day!";
+      },
+    },
   };
 
   function redeemSecretCode() {
