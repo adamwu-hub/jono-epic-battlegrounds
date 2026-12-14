@@ -604,28 +604,37 @@ export function initLobby(onPartyGameLaunch) {
     YunleOB3tt3r: {
       oneTime: true,
       run: () => {
-        const newLv = skipRaidenLevel(1);
-        setNameTag({ badge: "🌈", gradient: "linear-gradient(90deg,#ff7b72,#f2cc60,#56d364,#58a6ff,#d2a8ff)" });
-        spawnMenuConfetti(["🌈", "🚀", "✨", "🔥"]);
-        return `Skipped to Raiden Lv.${newLv || "?"} + Rainbow Name Tag unlocked!`;
+        const newLv = skipRaidenLevel(3);
+        addRaidenCredits(600);
+        addPokemonDust(800);
+        addDinoCoins(400);
+        setNameTag({ badge: "🌈✨", gradient: "linear-gradient(90deg,#ff5e7e,#ffbe0b,#39c5cf,#56d364,#d2a8ff)" });
+        spawnMenuConfetti(["🌈", "🚀", "👑", "💎", "✨", "🔥"]);
+        return `VIP GIFT! Raiden Lv.${newLv || "?"} (+3 Lvls, +600 CR), +800 ✨Dust, +400 🪙Coins & Rainbow VIP Tag!`;
       },
     },
     K1m1WT00G00D: {
       oneTime: true,
       run: () => {
-        const newLv = skipRaidenLevel(1);
-        setNameTag({ badge: "⚡", gradient: "linear-gradient(90deg,#f2cc60,#39c5cf,#58a6ff)" });
-        spawnMenuConfetti(["⚡", "🏆", "🚀", "💎"]);
-        return `Skipped to Raiden Lv.${newLv || "?"} + Cyber Gold Name Tag unlocked!`;
+        const newLv = skipRaidenLevel(3);
+        addRaidenCredits(600);
+        addPokemonDust(800);
+        addDinoCoins(400);
+        setNameTag({ badge: "⚡👑", gradient: "linear-gradient(90deg,#ffe066,#f2cc60,#39c5cf,#58a6ff)" });
+        spawnMenuConfetti(["⚡", "👑", "🏆", "🚀", "💎", "✨"]);
+        return `VIP GIFT! Raiden Lv.${newLv || "?"} (+3 Lvls, +600 CR), +800 ✨Dust, +400 🪙Coins & Cyber Champion Tag!`;
       },
     },
     W1111amLW1nN1ce: {
       oneTime: true,
       run: () => {
-        const newLv = skipRaidenLevel(1);
-        setNameTag({ badge: "👑", gradient: "linear-gradient(90deg,#ff7eb3,#d2a8ff,#79c0ff)" });
-        spawnMenuConfetti(["👑", "🌸", "🚀", "💫"]);
-        return `Skipped to Raiden Lv.${newLv || "?"} + Royal Sakura Name Tag unlocked!`;
+        const newLv = skipRaidenLevel(3);
+        addRaidenCredits(600);
+        addPokemonDust(800);
+        addDinoCoins(400);
+        setNameTag({ badge: "👑🌸", gradient: "linear-gradient(90deg,#ff7eb3,#ff9a9e,#d2a8ff,#79c0ff)" });
+        spawnMenuConfetti(["👑", "🌸", "🚀", "💎", "💫", "✨"]);
+        return `VIP GIFT! Raiden Lv.${newLv || "?"} (+3 Lvls, +600 CR), +800 ✨Dust, +400 🪙Coins & Royal Sakura Tag!`;
       },
     },
     B3stFr13nd: {
