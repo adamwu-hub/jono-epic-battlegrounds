@@ -1,3 +1,5 @@
+import { isWkyAdmin } from "./lobby.js";
+
 const LB_KEY = "eb_leaderboard_v1";
 
 const DEFAULT_LB = {
@@ -11,17 +13,37 @@ const DEFAULT_LB = {
   raidenMaxLevel: 0,
 };
 
+const WKY_VETERAN_LB = {
+  catovMostKills: 148,
+  brWins: 47,
+  kartWins: 63,
+  gdClears: 29,
+  ctfWins: 54,
+  ekWins: 38,
+  pkBadges: 19,
+  raidenMaxLevel: 38,
+};
+
 export function loadLeaderboard() {
+  let base = { ...DEFAULT_LB };
   try {
     const raw = localStorage.getItem(LB_KEY);
-    if (raw) return { ...DEFAULT_LB, ...JSON.parse(raw) };
+    if (raw) base = { ...DEFAULT_LB, ...JSON.parse(raw) };
   } catch {
     // ignore
   }
-  return { ...DEFAULT_LB };
+  if (isWkyAdmin()) {
+    const merged = {};
+    for (const k of Object.keys(DEFAULT_LB)) {
+      merged[k] = Math.max(base[k] || 0, WKY_VETERAN_LB[k] || 0);
+    }
+    return merged;
+  }
+  return base;
 }
 
 function saveLeaderboard(lb) {
+  if (isWkyAdmin()) return;
   localStorage.setItem(LB_KEY, JSON.stringify(lb));
 }
 

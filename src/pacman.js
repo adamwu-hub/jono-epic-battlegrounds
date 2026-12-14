@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 
 const PAC_SAVE_KEY = "eb_pacman_save_v1";
 
@@ -137,7 +137,7 @@ export function startPacMan({ onBackToMenu }) {
   root.classList.remove("hidden");
 
   const pacSync = createPartyPlayerSync("pac");
-  let highScore = Number(localStorage.getItem(PAC_SAVE_KEY) || 0);
+  let highScore = Math.max(Number(localStorage.getItem(PAC_SAVE_KEY) || 0), isWkyAdmin() ? 48250 : 0);
 
   root.innerHTML = `
     <canvas id="pm-canvas" style="display:block;width:100%;height:100%;"></canvas>

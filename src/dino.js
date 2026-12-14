@@ -87,6 +87,7 @@ export function startDino({ onBackToMenu }) {
     save.coins = 1420;
     save.unlockedLevel = LEVELS.length;
     save.ownedSkins = SKINS.map((s) => s.id);
+    save.bestDist = { 1: 1180, 2: 1590, 3: 2040, 4: 2510, 5: 3020, 6: 3560, 7: 4080, 8: 4650, 9: 6420 };
     for (const u of UPGRADE_DEFS) save.upgrades[u.key] = true;
   }
   let running = true;

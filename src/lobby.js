@@ -1,3 +1,5 @@
+import { renderStartLeaderboard } from "./leaderboard.js";
+
 const PROFILE_KEY = "eb_player_profile_v1";
 const ACCOUNTS_KEY = "eb_accounts_v1";
 
@@ -480,6 +482,7 @@ export function initLobby(onPartyGameLaunch) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     localStorage.setItem("eb_ek_username_v1", profile.username);
     sendHeartbeat();
+    renderStartLeaderboard();
     return true;
   }
 
