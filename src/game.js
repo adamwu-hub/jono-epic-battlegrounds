@@ -11,6 +11,7 @@ import { startTycoon } from "./tycoon.js";
 import { startTownscaper } from "./townscaper.js";
 import { startDino } from "./dino.js";
 import { startAmongUs } from "./amongus.js";
+import { startPacMan } from "./pacman.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
 import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync } from "./lobby.js";
 let catovSync = null;
@@ -145,6 +146,7 @@ const startTycoonBtn = document.getElementById("start-tycoon-btn");
 const startTownBtn = document.getElementById("start-town-btn");
 const startDinoBtn = document.getElementById("start-dino-btn");
 const startAmongBtn = document.getElementById("start-among-btn");
+const startPacBtn = document.getElementById("start-pac-btn");
 const resumeBtn = document.getElementById("resume-btn");
 const restartPauseBtn = document.getElementById("restart-pause-btn");
 const restartBtn = document.getElementById("restart-btn");
@@ -440,6 +442,22 @@ function enterZone(zoneId, vaultIndex = 0) {
     state = "among";
     startScreen.classList.add("hidden");
     activeMiniCleanup = startAmongUs({
+      onBackToMenu: () => {
+        activeMiniCleanup = null;
+        state = "start";
+        renderStartLeaderboard();
+        initLobby((gameId) => enterZone(gameId));
+        notifyPartyMenu();
+        startScreen.classList.remove("hidden");
+      },
+    });
+    return;
+  } else if (zoneId === "pac") {
+    notifyPartyLaunch("pac");
+    savedArea7World = null;
+    state = "pac";
+    startScreen.classList.add("hidden");
+    activeMiniCleanup = startPacMan({
       onBackToMenu: () => {
         activeMiniCleanup = null;
         state = "start";
@@ -3069,6 +3087,7 @@ startTycoonBtn.addEventListener("click", () => enterZone("tycoon"));
 startTownBtn.addEventListener("click", () => enterZone("town"));
 startDinoBtn.addEventListener("click", () => enterZone("dino"));
 startAmongBtn.addEventListener("click", () => enterZone("among"));
+startPacBtn.addEventListener("click", () => enterZone("pac"));
 function backToMainMenuFromCatov() {
   if (catovSync) {
     catovSync.destroy();
