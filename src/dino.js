@@ -17,9 +17,26 @@ const LEVELS = [
 
 const SKINS = [
   { id: "classic", name: "Classic Rex", color: "#56d364", belly: "#a7f3d0", cost: 0 },
-  { id: "cyber", name: "Cyber Rex", color: "#39c5cf", belly: "#a5f3fc", cost: 100 },
-  { id: "magma", name: "Magma Rex", color: "#ff7b72", belly: "#fde68a", cost: 250 },
-  { id: "gold", name: "Golden Rex", color: "#f2cc60", belly: "#fef08a", cost: 500 },
+  { id: "cyber", name: "Cyber Rex", color: "#39c5cf", belly: "#a5f3fc", cost: 20 },
+  { id: "magma", name: "Magma Rex", color: "#ff7b72", belly: "#fde68a", cost: 35 },
+  { id: "gold", name: "Golden Rex", color: "#f2cc60", belly: "#fef08a", cost: 55 },
+  { id: "shadow", name: "Shadow Rex", color: "#a371f7", belly: "#e9d5ff", cost: 75 },
+  { id: "galaxy", name: "Galaxy Rex", color: "#58a6ff", belly: "#dbeafe", cost: 95 },
+  { id: "emerald", name: "Emerald Rex", color: "#2ea043", belly: "#bbf7d0", cost: 120 },
+  { id: "crimson", name: "Crimson Rex", color: "#f85149", belly: "#fecaca", cost: 150 },
+];
+
+const UPGRADE_DEFS = [
+  { key: "startShield", label: "🛡️ Start with Shield", cost: 15 },
+  { key: "startMagnet", label: "🧲 Start with 10s Magnet", cost: 20 },
+  { key: "longBoost", label: "⏱️ +3s Boost Duration", cost: 25 },
+  { key: "startJetpack", label: "🚀 Start with 4s Jetpack", cost: 25 },
+  { key: "tripleJump", label: "🦘 Triple Jump (3 Jumps!)", cost: 30 },
+  { key: "doubleCoins", label: "🪙 2x Coin Value", cost: 35 },
+  { key: "superMagnet", label: "🌀 Mega Magnet Range (2x)", cost: 40 },
+  { key: "fastCooldown", label: "⚡ 2x Powerup Spawns", cost: 45 },
+  { key: "tripleCoins", label: "💰 3x Coin Value (Stacks!)", cost: 60 },
+  { key: "extraLife", label: "❤️ Second Chance Revive", cost: 75 },
 ];
 
 function loadSave() {
@@ -33,11 +50,7 @@ function loadSave() {
         bestDist: p.bestDist && typeof p.bestDist === "object" ? p.bestDist : {},
         skin: p.skin || "classic",
         ownedSkins: Array.isArray(p.ownedSkins) ? p.ownedSkins : ["classic"],
-        upgrades: {
-          startShield: Boolean(p.upgrades?.startShield),
-          longBoost: Boolean(p.upgrades?.longBoost),
-          doubleCoins: Boolean(p.upgrades?.doubleCoins),
-        },
+        upgrades: p.upgrades && typeof p.upgrades === "object" ? p.upgrades : {},
       };
     }
   } catch {}
@@ -47,7 +60,7 @@ function loadSave() {
     bestDist: {},
     skin: "classic",
     ownedSkins: ["classic"],
-    upgrades: { startShield: false, longBoost: false, doubleCoins: false },
+    upgrades: {},
   };
 }
 
@@ -112,8 +125,8 @@ export function startDino({ onBackToMenu }) {
             <div id="dn-skins-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;"></div>
           </div>
           <div>
-            <div style="font-size:12px;color:#a371f7;font-weight:700;margin-bottom:6px;">PERMANENT UPGRADES</div>
-            <div id="dn-upgrades-grid" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <div style="font-size:12px;color:#a371f7;font-weight:700;margin-bottom:6px;">PERMANENT UPGRADES (10)</div>
+            <div id="dn-upgrades-grid" style="display:flex;flex-direction:column;gap:5px;max-height:190px;overflow-y:auto;padding-right:4px;"></div>
           </div>
         </div>
       </div>
@@ -144,7 +157,7 @@ export function startDino({ onBackToMenu }) {
   const boostsEl = document.getElementById("dn-boosts");
   const totalCoinsEl = document.getElementById("dn-total-coins");
 
-  const dino = { x: 130, y: 0, vy: 0, w: 44, h: 52, jumpsLeft: 2, ducking: false, shield: false, jetpack: 0, magnet: 0, dash: 0, legPhase: 0 };
+  const dino = { x: 130, y: 0, vy: 0, w: 44, h: 52, jumpsLeft: 2, ducking: false, shield: false, extraLife: false, jetpack: 0, magnet: 0, dash: 0, legPhase: 0 };
   let obstacles = [];
   let coins = [];
   let powerups = [];
@@ -205,13 +218,8 @@ export function startDino({ onBackToMenu }) {
 
     const ug = document.getElementById("dn-upgrades-grid");
     ug.innerHTML = "";
-    const upList = [
-      { key: "startShield", label: "🛡️ Start with Shield", cost: 150 },
-      { key: "longBoost", label: "⏱️ +2s Boost Duration", cost: 200 },
-      { key: "doubleCoins", label: "🪙 2x Coin Value", cost: 350 },
-    ];
-    for (const u of upList) {
-      const bought = save.upgrades[u.key];
+    for (const u of UPGRADE_DEFS) {
+      const bought = Boolean(save.upgrades[u.key]);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.style.cssText = `padding:7px 10px;border-radius:7px;border:1px solid ${bought ? "#56d364" : "#30363d"};background:#161b22;color:#e6edf3;cursor:pointer;font-size:11px;display:flex;justify-content:space-between;`;
@@ -238,11 +246,12 @@ export function startDino({ onBackToMenu }) {
 
     dino.y = groundY() - dino.h;
     dino.vy = 0;
-    dino.jumpsLeft = 2;
+    dino.jumpsLeft = save.upgrades.tripleJump ? 3 : 2;
     dino.ducking = false;
-    dino.shield = save.upgrades.startShield;
-    dino.jetpack = 0;
-    dino.magnet = 0;
+    dino.shield = Boolean(save.upgrades.startShield);
+    dino.extraLife = Boolean(save.upgrades.extraLife);
+    dino.jetpack = save.upgrades.startJetpack ? 4 : 0;
+    dino.magnet = save.upgrades.startMagnet ? 10 : 0;
     dino.dash = 0;
     obstacles = [];
     coins = [];
@@ -409,7 +418,7 @@ export function startDino({ onBackToMenu }) {
         if (dino.y >= gy - curH) {
           dino.y = gy - curH;
           dino.vy = 0;
-          dino.jumpsLeft = 2;
+          dino.jumpsLeft = save.upgrades.tripleJump ? 3 : 2;
         }
       }
 
@@ -445,16 +454,16 @@ export function startDino({ onBackToMenu }) {
 
       coinTimer -= dt;
       if (coinTimer <= 0) {
-        coinTimer = 0.65 + Math.random() * 0.6;
+        coinTimer = 0.55 + Math.random() * 0.5;
         const cy = gy - 35 - Math.random() * 140;
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 4; k++) {
           coins.push({ x: canvas.width + 40 + k * 34, y: cy, r: 10 });
         }
       }
 
       boostTimer -= dt;
       if (boostTimer <= 0) {
-        boostTimer = 11.5 + Math.random() * 5.5;
+        boostTimer = (save.upgrades.fastCooldown ? 5.5 : 10.5) + Math.random() * 4.5;
         const kinds = ["jetpack", "shield", "magnet", "dash"];
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
         powerups.push({ kind, x: canvas.width + 50, y: gy - 70 - Math.random() * 110, r: 16 });
@@ -497,6 +506,12 @@ export function startDino({ onBackToMenu }) {
             obstacles.splice(i, 1);
             sfx.shieldDrink();
             spawnParticles(dino.x + 22, dino.y + 24, "#58a6ff", 14);
+          } else if (dino.extraLife) {
+            dino.extraLife = false;
+            dino.dash = 2.0;
+            obstacles.splice(i, 1);
+            sfx.victory();
+            spawnParticles(dino.x + 22, dino.y + 24, "#f2cc60", 20);
           } else {
             finishRun(false);
             break;
@@ -505,10 +520,11 @@ export function startDino({ onBackToMenu }) {
       }
 
       // Coins
-      const coinVal = save.upgrades.doubleCoins ? 2 : 1;
+      const coinVal = 1 * (save.upgrades.doubleCoins ? 2 : 1) * (save.upgrades.tripleCoins ? 3 : 1);
+      const magRange = save.upgrades.superMagnet ? 620 : 320;
       for (let i = coins.length - 1; i >= 0; i--) {
         const c = coins[i];
-        if (dino.magnet > 0 && Math.hypot(c.x - dino.x, c.y - dino.y) < 320) {
+        if (dino.magnet > 0 && Math.hypot(c.x - dino.x, c.y - dino.y) < magRange) {
           c.x += (dino.x + 20 - c.x) * 8 * dt;
           c.y += (dino.y + 24 - c.y) * 8 * dt;
         } else {
@@ -523,7 +539,7 @@ export function startDino({ onBackToMenu }) {
       }
 
       // Powerups
-      const durBonus = save.upgrades.longBoost ? 2 : 0;
+      const durBonus = save.upgrades.longBoost ? 3 : 0;
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
         p.x -= spd * dt;
