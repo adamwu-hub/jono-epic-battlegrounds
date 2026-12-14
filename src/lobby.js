@@ -336,8 +336,13 @@ export function initLobby(onPartyGameLaunch) {
       row.style.cssText = "word-break:break-word;line-height:1.3;";
       const nick = m.nickname && m.nickname !== m.sender ? ` (${m.nickname})` : "";
       const strong = document.createElement("strong");
-      strong.style.color = "#58a6ff";
-      strong.textContent = `${m.sender}${nick}: `;
+      if (m.tag && m.tag.gradient) {
+        strong.style.cssText = `background:${m.tag.gradient};-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:900;`;
+        strong.textContent = `${m.tag.badge ? m.tag.badge + " " : ""}${m.sender}${nick}: `;
+      } else {
+        strong.style.color = "#58a6ff";
+        strong.textContent = `${m.sender}${nick}: `;
+      }
       const span = document.createElement("span");
       span.style.color = "#e6edf3";
       span.textContent = m.text;
@@ -362,13 +367,13 @@ export function initLobby(onPartyGameLaunch) {
     globalChatInput.value = "";
     const sender = profile.username || "Player";
     const nickname = profile.nickname || sender;
-    const msgObj = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, sender, nickname, text, ts: Date.now() };
+    const msgObj = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, sender, nickname, tag: activeTag || null, text, ts: Date.now() };
     pushGlobalChatMsg(msgObj);
     if (channel) channel.postMessage({ type: "global_chat", id: selfId, msg: msgObj });
     fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sender, nickname, text }),
+      body: JSON.stringify({ sender, nickname, tag: activeTag || null, text }),
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -460,6 +465,20 @@ export function initLobby(onPartyGameLaunch) {
     return true;
   }
 
+  const CODES_REDEEMED_KEY = "eb_redeemed_codes_v1";
+  const NAMETAG_KEY = "eb_nametag_v1";
+  let activeTag = null;
+  try {
+    const rawTag = localStorage.getItem(NAMETAG_KEY);
+    if (rawTag) activeTag = JSON.parse(rawTag);
+  } catch {}
+
+  function setNameTag(tag) {
+    activeTag = tag;
+    try { localStorage.setItem(NAMETAG_KEY, JSON.stringify(tag)); } catch {}
+    updateStartBanner();
+  }
+
   function updateStartBanner() {
     const nickPart = profile.nickname ? ` (NickName: ${profile.nickname})` : "";
     const modePart = isHostingParty
@@ -467,7 +486,195 @@ export function initLobby(onPartyGameLaunch) {
       : joinedRoom
       ? `In ${joinedRoom.hostName}'s Party`
       : "Singleplayer";
-    startBannerEl.textContent = `Playing as ${profile.username}${nickPart} • ${modePart}`;
+    startBannerEl.innerHTML = "";
+    const prefix = document.createTextNode("Playing as ");
+    const nameSpan = document.createElement("span");
+    if (activeTag && activeTag.gradient) {
+      nameSpan.style.cssText = `background:${activeTag.gradient};-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:900;`;
+      nameSpan.textContent = `${activeTag.badge ? activeTag.badge + " " : ""}${profile.username}${nickPart}`;
+    } else {
+      nameSpan.textContent = `${profile.username}${nickPart}`;
+    }
+    const suffix = document.createTextNode(` • ${modePart}`);
+    startBannerEl.append(prefix, nameSpan, suffix);
+  }
+
+  // Secret Codes (Case-Sensitive)
+  const codeInputEl = document.getElementById("secret-code-input");
+  const codeBtnEl = document.getElementById("secret-code-btn");
+  const codeMsgEl = document.getElementById("secret-code-msg");
+
+  function spawnMenuConfetti(emojis) {
+    const list = Array.isArray(emojis) && emojis.length ? emojis : ["🎉", "✨", "🌈", "⭐"];
+    for (let i = 0; i < 24; i++) {
+      const el = document.createElement("div");
+      el.textContent = list[i % list.length];
+      const startX = 10 + Math.random() * 80;
+      const dur = 1.4 + Math.random() * 1.1;
+      el.style.cssText = `position:fixed;left:${startX}vw;top:85vh;font-size:${18 + Math.random() * 14}px;z-index:999;pointer-events:none;transition:transform ${dur}s ease-out, opacity ${dur}s ease-out;`;
+      document.body.appendChild(el);
+      requestAnimationFrame(() => {
+        el.style.transform = `translate(${(Math.random() - 0.5) * 140}px, -${55 + Math.random() * 35}vh) rotate(${(Math.random() - 0.5) * 360}deg)`;
+        el.style.opacity = "0";
+      });
+      setTimeout(() => el.remove(), dur * 1000 + 100);
+    }
+  }
+
+  function skipRaidenLevel(amount = 1) {
+    try {
+      const raw = localStorage.getItem("eb_raiden_save_v1");
+      const save = raw ? JSON.parse(raw) : {
+        maxLevel: 1, credits: 0, totalKills: 0, noHitBossClears: 0,
+        unlockedWeapons: ["vulcan"], equippedWeapon: "vulcan",
+        upgrades: { fireRateLv: 0, dmgLv: 0, hpLv: 0, speedLv: 0, bombLv: 0, droneLv: 0 },
+      };
+      save.maxLevel = Math.max(1, (Number(save.maxLevel) || 1) + amount);
+      localStorage.setItem("eb_raiden_save_v1", JSON.stringify(save));
+      return save.maxLevel;
+    } catch {
+      return null;
+    }
+  }
+
+  function addRaidenCredits(amount) {
+    try {
+      const raw = localStorage.getItem("eb_raiden_save_v1");
+      const save = raw ? JSON.parse(raw) : {
+        maxLevel: 1, credits: 0, totalKills: 0, noHitBossClears: 0,
+        unlockedWeapons: ["vulcan"], equippedWeapon: "vulcan",
+        upgrades: { fireRateLv: 0, dmgLv: 0, hpLv: 0, speedLv: 0, bombLv: 0, droneLv: 0 },
+      };
+      save.credits = Math.max(0, (Number(save.credits) || 0) + amount);
+      localStorage.setItem("eb_raiden_save_v1", JSON.stringify(save));
+      return save.credits;
+    } catch {
+      return null;
+    }
+  }
+
+  function addDinoCoins(amount) {
+    try {
+      const raw = localStorage.getItem("eb_dino_save_v1");
+      const save = raw ? JSON.parse(raw) : {
+        coins: 0, bestDist: 0, maxLevel: 1, skin: "classic", unlockedSkins: ["classic"],
+        upgrades: { startShield: 0, magnetDur: 0, doubleJump: 0, coinMult: 0, boostDur: 0, extraLife: 0, dashCd: 0, luck: 0 },
+      };
+      save.coins = Math.max(0, (Number(save.coins) || 0) + amount);
+      localStorage.setItem("eb_dino_save_v1", JSON.stringify(save));
+      return save.coins;
+    } catch {
+      return null;
+    }
+  }
+
+  const SECRET_CODES = {
+    YunleOB3tt3r: {
+      oneTime: true,
+      run: () => {
+        const newLv = skipRaidenLevel(1);
+        setNameTag({ badge: "🌈", gradient: "linear-gradient(90deg,#ff7b72,#f2cc60,#56d364,#58a6ff,#d2a8ff)" });
+        spawnMenuConfetti(["🌈", "🚀", "✨", "🔥"]);
+        return `Skipped to Raiden Lv.${newLv || "?"} + Rainbow Name Tag unlocked!`;
+      },
+    },
+    K1m1WT00G00D: {
+      oneTime: true,
+      run: () => {
+        const newLv = skipRaidenLevel(1);
+        setNameTag({ badge: "⚡", gradient: "linear-gradient(90deg,#f2cc60,#39c5cf,#58a6ff)" });
+        spawnMenuConfetti(["⚡", "🏆", "🚀", "💎"]);
+        return `Skipped to Raiden Lv.${newLv || "?"} + Cyber Gold Name Tag unlocked!`;
+      },
+    },
+    W1111amLW1nN1ce: {
+      oneTime: true,
+      run: () => {
+        const newLv = skipRaidenLevel(1);
+        setNameTag({ badge: "👑", gradient: "linear-gradient(90deg,#ff7eb3,#d2a8ff,#79c0ff)" });
+        spawnMenuConfetti(["👑", "🌸", "🚀", "💫"]);
+        return `Skipped to Raiden Lv.${newLv || "?"} + Royal Sakura Name Tag unlocked!`;
+      },
+    },
+    B3stFr13nd: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "✨", gradient: "linear-gradient(90deg,#ff9a9e,#fecfef,#a1c4fd)" });
+        spawnMenuConfetti(["💖", "✨", "🌟", "🎉"]);
+        return "Bestie Sparkle Name Tag unlocked! You're awesome!";
+      },
+    },
+    D1n0Snack: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(150);
+        setNameTag({ badge: "🦖", gradient: "linear-gradient(90deg,#56d364,#f2cc60,#ff7b72)" });
+        spawnMenuConfetti(["🦖", "🍖", "🍪", "🪙"]);
+        return `Dino Snack! +150 Dino Coins (Total: ${coins ?? 150}) + Snack Rex Tag!`;
+      },
+    },
+    R41d3nB00st: {
+      oneTime: true,
+      run: () => {
+        const cr = addRaidenCredits(250);
+        spawnMenuConfetti(["🚀", "⚡", "💥", "🪙"]);
+        return `Hangar Boost! +250 Raiden Credits (Total: ${cr ?? 250})!`;
+      },
+    },
+    Cat0vM30w: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🐱", "🐾", "💗", "😺"]);
+        return "Meow! Catov wishes you good luck!";
+      },
+    },
+    P4rtyT1me: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🎊", "🥳", "🎈", "🎆"]);
+        return "Party Time! Let's play!";
+      },
+    },
+  };
+
+  function redeemSecretCode() {
+    if (!codeInputEl || !codeMsgEl) return;
+    const code = codeInputEl.value.trim();
+    if (!code) return;
+    const entry = Object.prototype.hasOwnProperty.call(SECRET_CODES, code) ? SECRET_CODES[code] : null;
+    if (!entry) {
+      codeMsgEl.style.color = "#ff7b72";
+      codeMsgEl.textContent = "Invalid code! (Check capitals!)";
+      return;
+    }
+    let redeemed = [];
+    try {
+      const raw = localStorage.getItem(CODES_REDEEMED_KEY);
+      if (raw) redeemed = JSON.parse(raw);
+      if (!Array.isArray(redeemed)) redeemed = [];
+    } catch { redeemed = []; }
+
+    if (entry.oneTime && redeemed.includes(code)) {
+      codeMsgEl.style.color = "#ffa657";
+      codeMsgEl.textContent = "Code already redeemed!";
+      return;
+    }
+
+    const msg = entry.run();
+    if (entry.oneTime) {
+      redeemed.push(code);
+      try { localStorage.setItem(CODES_REDEEMED_KEY, JSON.stringify(redeemed)); } catch {}
+    }
+    codeInputEl.value = "";
+    codeMsgEl.style.color = "#56d364";
+    codeMsgEl.textContent = msg;
+  }
+
+  if (codeBtnEl && codeInputEl) {
+    codeBtnEl.onclick = redeemSecretCode;
+    codeInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") redeemSecretCode();
+    });
   }
 
   function getOrCreateGuestModal() {
