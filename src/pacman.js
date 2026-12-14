@@ -188,14 +188,18 @@ export function startPacMan({ onBackToMenu }) {
   let totalDots = 1;
   let pac = {
     x: 15.5, y: 17.5, dirX: 0, dirY: 0, wantX: 0, wantY: 0, mouth: 0,
-    speedTimer: 0, magnetTimer: 0, shield: false, lasers: 0, bombs: 1, dashTimer: 0, dashCd: 0, tpCd: 0,
+    speedTimer: 0, magnetTimer: 0, giantTimer: 0, feverTimer: 0, shield: false, lasers: 0, bombs: 1, dashTimer: 0, dashCd: 0, tpCd: 0,
   };
   let spawnPos = { x: 15.5, y: 17.5 };
   let ghosts = [];
   let specials = [];
+  let mysteryBoxes = [];
   let teleporters = [];
   let lasers = [];
   let particles = [];
+  let popups = [];
+  let bossGhost = null;
+  let bossSpawned = false;
   let fruit = null;
   let fruitTimer = 9;
   let frightenedTimer = 0;
@@ -209,6 +213,10 @@ export function startPacMan({ onBackToMenu }) {
     bannerEl.textContent = txt;
     bannerEl.classList.remove("hidden");
     bannerTimer = sec;
+  }
+
+  function addPopup(x, y, text, color = "#f2cc60") {
+    popups.push({ x, y, text, color, life: 1.1 });
   }
 
   function spawnParticles(gx, gy, color, count = 10) {
@@ -259,6 +267,9 @@ export function startPacMan({ onBackToMenu }) {
     freezeTimer = 0;
     lasers = [];
     particles = [];
+    popups = [];
+    bossGhost = null;
+    bossSpawned = false;
     fruit = null;
     fruitTimer = 8;
 
@@ -280,12 +291,16 @@ export function startPacMan({ onBackToMenu }) {
       });
     }
 
-    // Spawn 7 Special Power-Ups across the huge maze
+    // Spawn 7 Special Power-Ups + 2 Mystery Boxes across the huge maze
     specials = [];
+    mysteryBoxes = [];
     const shuffled = openSpots.sort(() => Math.random() - 0.5);
     for (let i = 0; i < Math.min(7, shuffled.length); i++) {
       const sp = SPECIAL_TYPES[i % SPECIAL_TYPES.length];
       specials.push({ x: shuffled[i].c + 0.5, y: shuffled[i].r + 0.5, ...sp });
+    }
+    for (let i = 7; i < Math.min(9, shuffled.length); i++) {
+      mysteryBoxes.push({ x: shuffled[i].c + 0.5, y: shuffled[i].r + 0.5 });
     }
 
     stageEl.textContent = `STAGE ${idx + 1}: ${maze.name.toUpperCase()}`;
@@ -404,6 +419,8 @@ export function startPacMan({ onBackToMenu }) {
       if (freezeTimer > 0) freezeTimer -= dt;
       if (pac.speedTimer > 0) pac.speedTimer -= dt;
       if (pac.magnetTimer > 0) pac.magnetTimer -= dt;
+      if (pac.giantTimer > 0) pac.giantTimer -= dt;
+      if (pac.feverTimer > 0) pac.feverTimer -= dt;
       if (pac.dashTimer > 0) pac.dashTimer -= dt;
       if (pac.dashCd > 0) pac.dashCd -= dt;
       if (pac.tpCd > 0) pac.tpCd -= dt;
@@ -461,12 +478,19 @@ export function startPacMan({ onBackToMenu }) {
           const tr = Math.floor(pac.y) + dr;
           if (tr < 0 || tr >= ROWS || tc < 0 || tc >= COLS) continue;
           if (dr === 0 && dc === 0 || Math.hypot(pac.x - (tc + 0.5), pac.y - (tr + 0.5)) <= 2.3) {
-            if (grid[tr][tc] === ".") {
+              if (grid[tr][tc] === ".") {
               grid[tr][tc] = " ";
-              score += 10 * dotCombo;
+              const pts = Math.round(10 * dotCombo * (pac.feverTimer > 0 ? 2 : 1));
+              score += pts;
               dotsLeft--;
               dotComboTimer = 1.1;
               dotCombo = Math.min(4, dotCombo + 0.05);
+              if (dotCombo >= 3.0 && pac.feverTimer <= 0) {
+                pac.feverTimer = 8.0;
+                pac.lasers += 3;
+                sfx.victory();
+                showBanner("🌈 FEVER MODE! 2x SCORE + 3 LASERS!", 2.2);
+              }
               if (dr === 0 && dc === 0) sfx.pickup();
             } else if (grid[tr][tc] === "O" && dr === 0 && dc === 0) {
               grid[tr][tc] = " ";
@@ -495,6 +519,93 @@ export function startPacMan({ onBackToMenu }) {
           showBanner(`${sp.icon} ${sp.name}!`, 2.0);
           sfx.chestOpen();
           specials.splice(i, 1);
+        }
+      }
+
+      // Mystery Boxes
+      for (let i = mysteryBoxes.length - 1; i >= 0; i--) {
+        const mb = mysteryBoxes[i];
+        if (Math.hypot(pac.x - mb.x, pac.y - mb.y) < 0.75) {
+          mysteryBoxes.splice(i, 1);
+          const roll = Math.random();
+          sfx.victory();
+          if (roll < 0.25) {
+            pac.giantTimer = 7.0;
+            showBanner("🦖 GIANT PAC-MAN! CRUSH GHOSTS!", 2.2);
+            addPopup(pac.x, pac.y, "GIANT MODE!", "#f2cc60");
+          } else if (roll < 0.5) {
+            pac.feverTimer = 8.0;
+            showBanner("🌈 MYSTERY FEVER! 2x POINTS!", 2.2);
+            addPopup(pac.x, pac.y, "FEVER 2x!", "#d2a8ff");
+          } else if (roll < 0.75) {
+            frightenedTimer = 6.5;
+            showBanner("🔵 ALL GHOSTS SCARED!", 2.2);
+            addPopup(pac.x, pac.y, "SCARE ALL!", "#58a6ff");
+          } else {
+            pac.bombs += 2;
+            pac.lasers += 5;
+            score += 300;
+            showBanner("🎁 +2 BOMBS, +5 LASERS & +300!", 2.2);
+            addPopup(pac.x, pac.y, "+300 MEGA!", "#56d364");
+          }
+        }
+      }
+
+      // Spawn King Phantom Boss Ghost at 50% dots
+      if (!bossSpawned && dotsLeft <= totalDots * 0.5) {
+        bossSpawned = true;
+        bossGhost = { name: "👑 KING PHANTOM", x: 15.5, y: 11.5, hp: 3, maxHp: 3, dirX: 1, dirY: 0, color: "#ffd166" };
+        sfx.bossRoar();
+        showBanner("👑 BOSS APPEARED: KING PHANTOM! ZAP OR CRUSH IT!", 2.8);
+      }
+      if (bossGhost) {
+        const bSpd = 4.2;
+        const bx = Math.floor(bossGhost.x) + 0.5;
+        const by = Math.floor(bossGhost.y) + 0.5;
+        if (Math.hypot(bossGhost.x - bx, bossGhost.y - by) < 0.2) {
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => !isWall(Math.floor(bx + dx), Math.floor(by + dy), true));
+          if (dirs.length > 0) {
+            dirs.sort((a, b) => Math.hypot(bx + a[0] - pac.x, by + a[1] - pac.y) - Math.hypot(bx + b[0] - pac.x, by + b[1] - pac.y));
+            bossGhost.dirX = dirs[0][0];
+            bossGhost.dirY = dirs[0][1];
+          }
+        }
+        bossGhost.x += bossGhost.dirX * bSpd * dt;
+        bossGhost.y += bossGhost.dirY * bSpd * dt;
+        for (let li = lasers.length - 1; li >= 0; li--) {
+          if (Math.hypot(lasers[li].x - bossGhost.x, lasers[li].y - bossGhost.y) < 0.9) {
+            lasers.splice(li, 1);
+            bossGhost.hp -= 1;
+            sfx.hit();
+            addPopup(bossGhost.x, bossGhost.y, "BOSS HIT!", "#ff7b72");
+            if (bossGhost.hp <= 0) {
+              score += 1500;
+              sfx.victory();
+              showBanner("👑 KING PHANTOM DEFEATED! +1500!", 2.5);
+              addPopup(bossGhost.x, bossGhost.y, "+1500!", "#f2cc60");
+              bossGhost = null;
+              break;
+            }
+          }
+        }
+        if (bossGhost && Math.hypot(pac.x - bossGhost.x, pac.y - bossGhost.y) < 0.85) {
+          if (pac.giantTimer > 0 || frightenedTimer > 0) {
+            score += 1500;
+            sfx.victory();
+            showBanner("👑 CRUSHED KING PHANTOM! +1500!", 2.5);
+            bossGhost = null;
+          } else if (pac.shield) {
+            pac.shield = false;
+            bossGhost.x = 15.5;
+            bossGhost.y = 11.5;
+            sfx.shieldDrink();
+          } else {
+            lives -= 1;
+            sfx.playerHurt();
+            pac.x = spawnPos.x;
+            pac.y = spawnPos.y;
+            if (lives <= 0) { gameOver = true; showBanner("💀 GAME OVER! PRESS RESTART", 10); }
+          }
         }
       }
 
@@ -605,17 +716,18 @@ export function startPacMan({ onBackToMenu }) {
         }
 
         // Collision with Pac-Man
-        if (Math.hypot(pac.x - g.x, pac.y - g.y) < 0.65) {
-          if (frightenedTimer > 0) {
+        if (Math.hypot(pac.x - g.x, pac.y - g.y) < (pac.giantTimer > 0 ? 1.05 : 0.65)) {
+          if (frightenedTimer > 0 || pac.giantTimer > 0) {
             ghostCombo++;
-            const pts = 200 * Math.pow(2, ghostCombo - 1);
+            const pts = (pac.giantTimer > 0 ? 350 : 200 * Math.pow(2, ghostCombo - 1)) * (pac.feverTimer > 0 ? 2 : 1);
             score += pts;
             g.deadTimer = 4.0;
             g.x = g.homeX;
             g.y = g.homeY;
             sfx.kill();
             spawnParticles(pac.x, pac.y, "#58a6ff", 12);
-            showBanner(`ATE ${g.name.toUpperCase()}! +${pts}`, 1.6);
+            addPopup(pac.x, pac.y, `+${pts}`, "#58a6ff");
+            showBanner(`${pac.giantTimer > 0 ? "CRUSHED" : "ATE"} ${g.name.toUpperCase()}! +${pts}`, 1.6);
           } else if (pac.shield) {
             pac.shield = false;
             g.deadTimer = 3.0;
@@ -647,6 +759,11 @@ export function startPacMan({ onBackToMenu }) {
         pt.y += pt.vy * dt;
         pt.life -= dt;
         if (pt.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = popups.length - 1; i >= 0; i--) {
+        popups[i].y -= 1.6 * dt;
+        popups[i].life -= dt;
+        if (popups[i].life <= 0) popups.splice(i, 1);
       }
 
       if (dotsLeft <= 0) {
@@ -740,6 +857,13 @@ export function startPacMan({ onBackToMenu }) {
       ctx.font = "13px sans-serif";
       ctx.fillText(sp.icon, sp.x * TILE, sp.y * TILE + 1);
     }
+    for (const mb of mysteryBoxes) {
+      ctx.fillStyle = "#f2cc60";
+      ctx.fillRect(mb.x * TILE - 10, mb.y * TILE - 10, 20, 20);
+      ctx.fillStyle = "#0b0e14";
+      ctx.font = "bold 13px sans-serif";
+      ctx.fillText("?", mb.x * TILE, mb.y * TILE + 1);
+    }
     if (fruit) {
       ctx.font = "18px sans-serif";
       ctx.fillText(fruit.icon, fruit.x * TILE, fruit.y * TILE + 1);
@@ -776,19 +900,46 @@ export function startPacMan({ onBackToMenu }) {
     // Pac-Man
     const ang = pac.dirX === -1 ? Math.PI : pac.dirY === -1 ? -Math.PI / 2 : pac.dirY === 1 ? Math.PI / 2 : 0;
     const chomp = 0.1 + Math.abs(Math.sin(pac.mouth)) * 0.45;
-    ctx.fillStyle = pac.speedTimer > 0 ? "#39c5cf" : "#f2cc60";
+    const pacR = TILE * (pac.giantTimer > 0 ? 0.68 : 0.42);
+    ctx.fillStyle = pac.feverTimer > 0 ? `hsl(${(now * 0.3) % 360}, 90%, 60%)` : pac.speedTimer > 0 ? "#39c5cf" : "#f2cc60";
     ctx.beginPath();
     ctx.moveTo(pac.x * TILE, pac.y * TILE);
-    ctx.arc(pac.x * TILE, pac.y * TILE, TILE * 0.42, ang + chomp, ang + Math.PI * 2 - chomp);
+    ctx.arc(pac.x * TILE, pac.y * TILE, pacR, ang + chomp, ang + Math.PI * 2 - chomp);
     ctx.closePath();
     ctx.fill();
     if (pac.shield) {
       ctx.strokeStyle = "#56d364";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(pac.x * TILE, pac.y * TILE, TILE * 0.52, 0, Math.PI * 2);
+      ctx.arc(pac.x * TILE, pac.y * TILE, pacR + 4, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // King Phantom Boss Ghost
+    if (bossGhost) {
+      const bx = bossGhost.x * TILE;
+      const by = bossGhost.y * TILE;
+      ctx.fillStyle = frightenedTimer > 0 ? "#1f6feb" : "#ffd166";
+      ctx.beginPath();
+      ctx.arc(bx, by, TILE * 0.56, Math.PI, 0);
+      ctx.lineTo(bx + TILE * 0.56, by + TILE * 0.5);
+      ctx.lineTo(bx - TILE * 0.56, by + TILE * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = "14px sans-serif";
+      ctx.fillText("👑", bx, by - 20);
+      ctx.fillStyle = "#ff4d4d";
+      ctx.fillRect(bx - 16, by - 32, 32 * (bossGhost.hp / bossGhost.maxHp), 4);
+    }
+
+    // Popups
+    for (const p of popups) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(p.text, p.x * TILE, p.y * TILE);
+    }
+    ctx.globalAlpha = 1;
 
     // Ghosts
     for (const g of ghosts) {
