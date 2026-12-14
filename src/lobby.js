@@ -586,6 +586,20 @@ export function initLobby(onPartyGameLaunch) {
     }
   }
 
+  function addPokemonDust(amount) {
+    try {
+      const uname = (profile.username || "player").toLowerCase();
+      const key = `eb_pk_save_v1_${uname}`;
+      const raw = localStorage.getItem(key);
+      const save = raw ? JSON.parse(raw) : { stardust: 150, party: [], bag: {} };
+      save.stardust = Math.max(0, (Number(save.stardust) || 150) + amount);
+      localStorage.setItem(key, JSON.stringify(save));
+      return save.stardust;
+    } catch {
+      return null;
+    }
+  }
+
   const SECRET_CODES = {
     YunleOB3tt3r: {
       oneTime: true,
@@ -631,12 +645,95 @@ export function initLobby(onPartyGameLaunch) {
         return `Dino Snack! +150 Dino Coins (Total: ${coins ?? 150}) + Snack Rex Tag!`;
       },
     },
+    M3gaR3x: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(250);
+        spawnMenuConfetti(["🦖", "💥", "🪙", "🔥"]);
+        return `Mega Rex! +250 Dino Coins (Total: ${coins ?? 250})!`;
+      },
+    },
+    C0sm1cD1n0: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(100);
+        setNameTag({ badge: "☄️", gradient: "linear-gradient(90deg,#a371f7,#58a6ff,#39c5cf)" });
+        spawnMenuConfetti(["☄️", "🛸", "🦖", "✨"]);
+        return `Cosmic Dino! +100 Dino Coins (Total: ${coins ?? 100}) + Comet Tag!`;
+      },
+    },
     R41d3nB00st: {
       oneTime: true,
       run: () => {
         const cr = addRaidenCredits(250);
         spawnMenuConfetti(["🚀", "⚡", "💥", "🪙"]);
         return `Hangar Boost! +250 Raiden Credits (Total: ${cr ?? 250})!`;
+      },
+    },
+    AceP1l0t: {
+      oneTime: true,
+      run: () => {
+        const cr = addRaidenCredits(350);
+        setNameTag({ badge: "🛩️", gradient: "linear-gradient(90deg,#79c0ff,#39c5cf,#56d364)" });
+        spawnMenuConfetti(["🛩️", "🎯", "⚡", "🌟"]);
+        return `Ace Pilot! +350 Raiden Credits (Total: ${cr ?? 350}) + Ace Tag!`;
+      },
+    },
+    St4rF1ght3r: {
+      oneTime: true,
+      run: () => {
+        const newLv = skipRaidenLevel(1);
+        spawnMenuConfetti(["🌌", "🚀", "💥", "⭐"]);
+        return `Starfighter! Skipped to Raiden Lv.${newLv || "?"}!`;
+      },
+    },
+    PikaP1ka: {
+      oneTime: true,
+      run: () => {
+        const dust = addPokemonDust(300);
+        setNameTag({ badge: "⚡", gradient: "linear-gradient(90deg,#f2cc60,#ffa657,#ff7b72)" });
+        spawnMenuConfetti(["⚡", "🟡", "✨", "🎮"]);
+        return `Pika Pika! +300 Pokémon Stardust (Total: ${dust ?? 450}) + Electric Tag!`;
+      },
+    },
+    Sydn3yTr4in3r: {
+      oneTime: true,
+      run: () => {
+        const dust = addPokemonDust(500);
+        spawnMenuConfetti(["🌏", "⭐", "✨", "🏆"]);
+        return `Sydney Trainer! +500 Pokémon Stardust (Total: ${dust ?? 650})!`;
+      },
+    },
+    N3onDr4g0n: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "🐉", gradient: "linear-gradient(90deg,#39c5cf,#56d364,#f2cc60)" });
+        spawnMenuConfetti(["🐉", "🔥", "💚", "✨"]);
+        return "Neon Dragon Name Tag unlocked!";
+      },
+    },
+    Oc3anWave: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "🌊", gradient: "linear-gradient(90deg,#1f6feb,#58a6ff,#a5f3fc)" });
+        spawnMenuConfetti(["🌊", "🐚", "🐬", "💙"]);
+        return "Ocean Wave Name Tag unlocked!";
+      },
+    },
+    Suns3tV1b3: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "🌅", gradient: "linear-gradient(90deg,#ff7b72,#ffa657,#f2cc60)" });
+        spawnMenuConfetti(["🌅", "🌴", "🧡", "✨"]);
+        return "Sunset Vibe Name Tag unlocked!";
+      },
+    },
+    G4laxyK1ng: {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "🌌", gradient: "linear-gradient(90deg,#d2a8ff,#ff7eb3,#58a6ff)" });
+        spawnMenuConfetti(["🌌", "👑", "💫", "🔮"]);
+        return "Galaxy King Name Tag unlocked!";
       },
     },
     Cat0vM30w: {
@@ -646,11 +743,25 @@ export function initLobby(onPartyGameLaunch) {
         return "Meow! Catov wishes you good luck!";
       },
     },
+    Qu4ckDuck: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🦆", "💛", "🌊", "🍞"]);
+        return "Quack quack! Duckov approves!";
+      },
+    },
     P4rtyT1me: {
       oneTime: false,
       run: () => {
         spawnMenuConfetti(["🎊", "🥳", "🎈", "🎆"]);
         return "Party Time! Let's play!";
+      },
+    },
+    GGWP2026: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🏆", "🎮", "🔥", "⭐"]);
+        return "GG WP! Good luck in your next match!";
       },
     },
   };
