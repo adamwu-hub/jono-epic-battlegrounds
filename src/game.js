@@ -605,34 +605,13 @@ function applyWkyCatovMax() {
   player.meleeWeapon = MELEE_WEAPONS.master_sword || player.meleeWeapon;
   const allPacks = Object.values(BACKPACKS);
   if (allPacks.length > 0) player.backpack = allPacks[allPacks.length - 1];
-  player.infiniteXp = true;
-  player.spendableXp = 99999;
+  player.spendableXp = 4280;
   player.teleporterUnlocked = true;
-  for (const k of Object.keys(player.reserveAmmo)) player.reserveAmmo[k] = 999;
+  player.reserveAmmo = { "9mm": 180, "12ga": 64, rifle: 150, heavy: 40, special: 18 };
   if (player.unlockedAreas) {
     ["area1", "area2", "area3", "area4"].forEach((a) => player.unlockedAreas.add(a));
   }
 }
-
-window.addEventListener("wky-admin-cmd", (ev) => {
-  if (!player || !isWkyAdmin() || state !== "playing") return;
-  const cmd = ev.detail?.cmd;
-  if (cmd === "/god") {
-    player.maxHp = 9999; player.hp = 9999;
-    bannerText = "⚡ WKY ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
-  } else if (cmd === "/heal") {
-    player.hp = player.maxHp;
-    bannerText = "⚡ WKY ADMIN: FULL HP RESTORED!"; bannerTimer = 2.0;
-  } else if (cmd === "/allguns") {
-    applyWkyCatovMax();
-    bannerText = "⚡ WKY ADMIN: ALL GUNS IN STASH!"; bannerTimer = 2.4;
-  } else if (cmd === "/tp_secret") {
-    enterZone("base");
-    player.x = 110; player.y = 110;
-    centerCameraImmediate();
-    bannerText = "⚡ TELEPORTED TO DUCKOV GOLDEN SHRINE!"; bannerTimer = 2.4;
-  }
-});
 
 function resetFullRun() {
   duckShrineFound = false;

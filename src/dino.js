@@ -84,7 +84,7 @@ export function startDino({ onBackToMenu }) {
 
   const save = loadSave();
   if (isWkyAdmin()) {
-    save.coins = 99999;
+    save.coins = 1420;
     save.unlockedLevel = LEVELS.length;
     save.ownedSkins = SKINS.map((s) => s.id);
     for (const u of UPGRADE_DEFS) save.upgrades[u.key] = true;

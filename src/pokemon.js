@@ -659,16 +659,26 @@ export function startPokemonChampionships({ onBackToMenu }) {
     }
   } catch {}
   if (wkyMode) {
-    stardust = 99999;
+    stardust = 6420;
     party = [
       makeMonInstance("mewtwo", 40),
       makeMonInstance("dragonite", 40),
-      makeMonInstance("garchomp", 40),
-      makeMonInstance("charizard", 40),
-      makeMonInstance("lucario", 40),
-      makeMonInstance("greninja", 40),
+      makeMonInstance("garchomp", 39),
+      makeMonInstance("charizard", 38),
+      makeMonInstance("lucario", 37),
+      makeMonInstance("greninja", 36),
     ];
-    for (const k of Object.keys(bag)) bag[k] = 35;
+    bag.poke_ball = 32;
+    bag.great_ball = 24;
+    bag.ultra_ball = 18;
+    bag.razz_berry = 14;
+    bag.golden_razz = 12;
+    bag.pinap_berry = 10;
+    bag.potion = 14;
+    bag.hyper_potion = 10;
+    bag.revive = 8;
+    bag.rare_candy = 6;
+    RAID_ARENAS.forEach((a) => badges.add(a.id));
   }
   const pkSaveInterval = setInterval(savePokemonProgress, 3000);
 

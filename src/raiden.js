@@ -103,10 +103,10 @@ export function startRaiden({ onBackToMenu }) {
   if (wkyMode) {
     save = {
       ...save,
-      credits: 99999,
-      maxLevel: Math.max(save.maxLevel || 1, 50),
-      totalKills: Math.max(save.totalKills || 0, 9999),
-      noHitBossClears: Math.max(save.noHitBossClears || 0, 10),
+      credits: 4850,
+      maxLevel: Math.max(save.maxLevel || 1, 38),
+      totalKills: Math.max(save.totalKills || 0, 18420),
+      noHitBossClears: Math.max(save.noHitBossClears || 0, 7),
       unlockedWeapons: RD_WEAPONS.map((w) => w.id),
       weaponId: "omega",
       hullLv: 8,

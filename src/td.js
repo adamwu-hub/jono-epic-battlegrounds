@@ -63,7 +63,7 @@ export function startTowerDefense({ onBackToMenu }) {
   root.classList.remove("hidden");
 
   const tdSync = createPartyPlayerSync("td");
-  let bestWave = Number(localStorage.getItem(TD_SAVE_KEY) || 0);
+  let bestWave = Math.max(Number(localStorage.getItem(TD_SAVE_KEY) || 0), isWkyAdmin() ? 42 : 0);
 
   root.innerHTML = `
     <canvas id="td-canvas" style="display:block;width:100%;height:100%;cursor:crosshair;"></canvas>
@@ -114,8 +114,8 @@ export function startTowerDefense({ onBackToMenu }) {
 
   let running = true;
   let mapIdx = 0;
-  let gold = isWkyAdmin() ? 99999 : 280;
-  let lives = isWkyAdmin() ? 999 : 20;
+  let gold = 280;
+  let lives = 20;
   let wave = 0;
   let speed = 1;
   let autoWave = false;

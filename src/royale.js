@@ -518,7 +518,6 @@ export function startBattleRoyale({ onBackToMenu }) {
     chests.push({ x: vx, y: vy + 7.5, z: vz, opened: false, isSecretVault: true, mesh: scMesh });
   }
 
-  const wkyMode = isWkyAdmin();
   const player = {
     x: bus.x,
     y: bus.y,
@@ -526,21 +525,13 @@ export function startBattleRoyale({ onBackToMenu }) {
     vy: 0,
     yaw: 0,
     pitch: -0.22,
-    hp: wkyMode ? 500 : 100,
-    maxHp: wkyMode ? 500 : 100,
-    shield: wkyMode ? 500 : 50,
-    maxShield: wkyMode ? 500 : 100,
-    wood: wkyMode ? 9999 : 150,
+    hp: 100,
+    maxHp: 100,
+    shield: 50,
+    maxShield: 100,
+    wood: 150,
     kills: 0,
-    slots: wkyMode
-      ? [
-          { kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
-          { kind: "weapon", loot: { id: "awm", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } },
-          { kind: "weapon", loot: { id: "hellfire", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
-          { kind: "medkit", val: 75 },
-          { kind: "shield", val: 50 },
-        ]
-      : [{ kind: "weapon", loot: LOOT_TABLE[2] }, null, null, null, null],
+    slots: [{ kind: "weapon", loot: LOOT_TABLE[2] }, null, null, null, null],
     activeSlot: 0,
     fireCooldown: 0,
     inBus: true,
@@ -1150,34 +1141,7 @@ export function startBattleRoyale({ onBackToMenu }) {
     window.removeEventListener("mouseup", onMouseUp);
     renderer.domElement.removeEventListener("contextmenu", onContextMenu);
     document.removeEventListener("pointerlockchange", onPointerLockChange);
-  const onWkyAdminCmd = (ev) => {
-    if (!isWkyAdmin()) return;
-    const cmd = ev.detail?.cmd;
-    if (cmd === "/god") {
-      player.maxHp = 9999; player.hp = 9999; player.maxShield = 9999; player.shield = 9999; player.wood = 9999;
-      bannerText = "⚡ WKY ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
-    } else if (cmd === "/heal") {
-      player.hp = player.maxHp; player.shield = player.maxShield;
-      bannerText = "⚡ WKY ADMIN: FULL HP & SHIELD!"; bannerTimer = 2.2;
-    } else if (cmd === "/allguns") {
-      player.slots = [
-        { kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
-        { kind: "weapon", loot: { id: "awm", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } },
-        { kind: "weapon", loot: { id: "hellfire", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
-        { kind: "medkit", val: 75 },
-        { kind: "shield", val: 50 },
-      ];
-      bannerText = "⚡ WKY ADMIN: MYTHIC LOADOUT!"; bannerTimer = 2.2;
-    } else if (cmd === "/tp_secret") {
-      player.inBus = false; player.gliding = false;
-      player.x = -1870; player.z = 1880; player.y = getTerrainHeight(-1870, 1880) + 10;
-      bannerText = "⚡ TELEPORTED TO SECRET SKY VAULT!"; bannerTimer = 2.5;
-    }
-  };
-  window.addEventListener("wky-admin-cmd", onWkyAdminCmd);
-
     window.removeEventListener("resize", onResize);
-    window.removeEventListener("wky-admin-cmd", onWkyAdminCmd);
     renderer.dispose();
     container.classList.add("hidden");
     container.innerHTML = "";
