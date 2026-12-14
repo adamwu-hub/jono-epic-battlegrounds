@@ -21,13 +21,14 @@ const PALETTE = [
 
 const TOOLS = [
   { id: "house", label: "🏠 House", desc: "Stackable homes & towers" },
+  { id: "skycore", label: "☁️ Sky Core", desc: "Floating anti-gravity skybase deck" },
   { id: "plaza", label: "⛲ Plaza", desc: "Trees, fountain & benches" },
   { id: "dock", label: "⛵ Dock", desc: "Wooden pier + sailboat" },
   { id: "lighthouse", label: "🗼 Lighthouse", desc: "Coastal rotating beacon" },
   { id: "bridge", label: "🌉 Bridge", desc: "Arched walkway over water" },
   { id: "paint", label: "🎨 Paint", desc: "Recolor existing block" },
   { id: "inspect", label: "🔍 Inspect", desc: "View building details" },
-  { id: "erase", label: "🧨 Erase", desc: "Remove top block" },
+  { id: "erase", label: "🧨 Erase", desc: "Remove clicked block" },
 ];
 
 export function startTownscaper({ onBackToMenu }) {
@@ -43,7 +44,7 @@ export function startTownscaper({ onBackToMenu }) {
   const SIZE = 22;
   const CELL = 4.0;
   const STORY_H = 3.1;
-  const MAX_H = 8;
+  const MAX_H = 14;
 
   root.innerHTML = `
     <div id="ts-canvas-wrap" style="position:absolute;inset:0;"></div>
@@ -64,6 +65,11 @@ export function startTownscaper({ onBackToMenu }) {
         <button data-tod="sunset" class="tab-btn" style="padding:5px 9px;">🌅 Sunset</button>
         <button data-tod="night" class="tab-btn" style="padding:5px 9px;">🌙 Night</button>
         <span style="color:#30363d;">|</span>
+        <span style="color:#79c0ff;font-size:11px;font-weight:700;">☁️ Layer:</span>
+        <button id="ts-layer-down" class="tab-btn" style="padding:4px 8px;">−</button>
+        <strong id="ts-layer-val" style="color:#39c5cf;min-width:18px;text-align:center;">0</strong>
+        <button id="ts-layer-up" class="tab-btn" style="padding:4px 8px;">+</button>
+        <span style="color:#30363d;">|</span>
         <button id="ts-walk-btn" class="tab-btn" style="padding:5px 9px;">🚶 Walk</button>
         <button id="ts-gen-btn" class="tab-btn" style="padding:5px 9px;">🏝️ Generate</button>
         <button id="ts-save-btn" class="tab-btn" style="padding:5px 9px;">💾 Save</button>
@@ -82,7 +88,7 @@ export function startTownscaper({ onBackToMenu }) {
     <div id="ts-toolbar" style="position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;background:rgba(13,17,23,0.9);border:1px solid #30363d;border-radius:12px;padding:8px 10px;max-width:95vw;overflow-x:auto;"></div>
 
     <div id="ts-hint" style="position:absolute;bottom:76px;left:12px;background:rgba(13,17,23,0.8);border:1px solid #30363d;border-radius:8px;padding:6px 10px;color:#8b949e;font-size:11px;pointer-events:none;">
-      Left-Click: Place/Use Tool &nbsp;•&nbsp; Right-Click: Remove &nbsp;•&nbsp; Right-Drag / WASD: Orbit/Pan &nbsp;•&nbsp; Scroll: Zoom
+      Left-Click: Place (on sides to build skybases!) &nbsp;•&nbsp; [ / ]: Sky Layer &nbsp;•&nbsp; Right-Click: Remove Block &nbsp;•&nbsp; Right-Drag / WASD: Orbit
     </div>
   `;
 
@@ -151,6 +157,19 @@ export function startTownscaper({ onBackToMenu }) {
   let tod = "day";
   let walkMode = false;
   let running = true;
+  let buildLayer = 0;
+
+  const layerValEl = document.getElementById("ts-layer-val");
+  function setBuildLayer(next) {
+    buildLayer = Math.max(0, Math.min(MAX_H - 1, next));
+    if (layerValEl) layerValEl.textContent = String(buildLayer);
+    const planeY = buildLayer === 0 ? 0.01 : 0.55 + buildLayer * STORY_H;
+    gridHelper.position.y = planeY;
+    clickPlane.position.y = buildLayer === 0 ? 0 : planeY;
+    gridHelper.material.opacity = buildLayer === 0 ? 0.28 : 0.42;
+  }
+  document.getElementById("ts-layer-down")?.addEventListener("click", () => setBuildLayer(buildLayer - 1));
+  document.getElementById("ts-layer-up")?.addEventListener("click", () => setBuildLayer(buildLayer + 1));
 
   // Orbit Camera State
   const orbit = { targetX: 0, targetZ: 0, yaw: 0.75, pitch: 0.62, dist: 56 };
@@ -179,6 +198,41 @@ export function startTownscaper({ onBackToMenu }) {
     return inBounds(gx, gz) ? columns[gz][gx].length : 0;
   }
 
+  function hasBlock(gx, gy, gz) {
+    return inBounds(gx, gz) && gy >= 0 && gy < columns[gz][gx].length && Boolean(columns[gz][gx][gy]);
+  }
+
+  function trimColumn(gx, gz) {
+    const st = columns[gz][gx];
+    while (st.length > 0 && !st[st.length - 1]) st.pop();
+  }
+
+  function addFloatingPropeller(grp, cy, phase) {
+    const under = new THREE.Mesh(
+      new THREE.CylinderGeometry(CELL * 0.44, CELL * 0.24, 0.5, 8),
+      new THREE.MeshLambertMaterial({ color: 0x495057 })
+    );
+    under.position.y = cy - 0.25;
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshBasicMaterial({ color: 0x39c5cf })
+    );
+    crystal.position.y = cy - 0.72;
+    const rotorPivot = new THREE.Group();
+    rotorPivot.position.y = cy - 0.55;
+    const blade1 = new THREE.Mesh(
+      new THREE.BoxGeometry(CELL * 0.92, 0.09, 0.24),
+      new THREE.MeshLambertMaterial({ color: 0xf2cc60 })
+    );
+    const blade2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.09, CELL * 0.92),
+      new THREE.MeshLambertMaterial({ color: 0xf2cc60 })
+    );
+    rotorPivot.add(blade1, blade2);
+    grp.add(under, crystal, rotorPivot);
+    animatedProps.push({ type: "propeller", mesh: rotorPivot, phase });
+  }
+
   function rebuildColumn(gx, gz) {
     if (!inBounds(gx, gz)) return;
     if (colMeshes[gz][gx]) {
@@ -186,7 +240,8 @@ export function startTownscaper({ onBackToMenu }) {
       colMeshes[gz][gx] = null;
     }
     const stack = columns[gz][gx];
-    if (stack.length === 0) return;
+    const hasAny = stack.some(Boolean);
+    if (!hasAny) return;
 
     const grp = new THREE.Group();
     const { x, z } = toWorld(gx, gz);
@@ -196,25 +251,55 @@ export function startTownscaper({ onBackToMenu }) {
     const winMat = new THREE.MeshBasicMaterial({ color: tod === "day" ? 0xdbeafe : 0xffd166 });
     windowMats.push(winMat);
 
-    // Stone seawall foundation at water level
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(CELL * 0.98, 0.7, CELL * 0.98),
-      new THREE.MeshLambertMaterial({ color: 0x6c757d })
-    );
-    base.position.y = 0.2;
-    base.userData = { gx, gz };
-    grp.add(base);
+    // Stone seawall foundation at water level only if ground layer has a block
+    if (stack[0]) {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(CELL * 0.98, 0.7, CELL * 0.98),
+        new THREE.MeshLambertMaterial({ color: 0x6c757d })
+      );
+      base.position.y = 0.2;
+      base.userData = { gx, gy: 0, gz };
+      grp.add(base);
+    }
 
     const h = stack.length;
-    const nH = getH(gx, gz - 1);
-    const sH = getH(gx, gz + 1);
-    const wH = getH(gx - 1, gz);
-    const eH = getH(gx + 1, gz);
 
     for (let y = 0; y < h; y++) {
       const blk = stack[y];
+      if (!blk) continue;
       const pal = PALETTE[blk.colorIdx] || PALETTE[0];
       const cy = 0.55 + y * STORY_H;
+      const isFloating = y > 0 && !stack[y - 1];
+
+      if (isFloating || blk.kind === "skycore") {
+        addFloatingPropeller(grp, cy, gx + gz + y);
+      }
+
+      if (blk.kind === "skycore") {
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(CELL * 0.98, 0.6, CELL * 0.98),
+          new THREE.MeshLambertMaterial({ color: pal.hex })
+        );
+        deck.position.y = cy + 0.3;
+        deck.userData = { gx, gy: y, gz };
+        const rim = new THREE.Mesh(
+          new THREE.BoxGeometry(CELL * 1.0, 0.14, CELL * 1.0),
+          new THREE.MeshBasicMaterial({ color: 0x39c5cf })
+        );
+        rim.position.y = cy + 0.62;
+        rim.userData = { gx, gy: y, gz };
+        grp.add(deck, rim);
+        for (const [px, pz] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) {
+          const pylon = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 0.85, 0.24),
+            new THREE.MeshLambertMaterial({ color: 0xe6edf3 })
+          );
+          pylon.position.set(px, cy + 1.0, pz);
+          pylon.userData = { gx, gy: y, gz };
+          grp.add(pylon);
+        }
+        continue;
+      }
 
       if (blk.kind === "dock" && y === 0) {
         const deck = new THREE.Mesh(
@@ -222,7 +307,7 @@ export function startTownscaper({ onBackToMenu }) {
           new THREE.MeshLambertMaterial({ color: 0x9c6644 })
         );
         deck.position.y = 0.5;
-        deck.userData = { gx, gz };
+        deck.userData = { gx, gy: y, gz };
         grp.add(deck);
         for (const px of [-1.5, 1.5]) {
           const post = new THREE.Mesh(
@@ -265,7 +350,7 @@ export function startTownscaper({ onBackToMenu }) {
           new THREE.MeshLambertMaterial({ color: 0xadb5bd })
         );
         floor.position.y = cy + 0.3;
-        floor.userData = { gx, gz };
+        floor.userData = { gx, gy: y, gz };
         grp.add(floor);
         // Tree
         const trunk = new THREE.Mesh(
@@ -300,7 +385,7 @@ export function startTownscaper({ onBackToMenu }) {
           new THREE.MeshLambertMaterial({ color: 0x8d99ae })
         );
         span.position.y = cy + STORY_H * 0.4;
-        span.userData = { gx, gz };
+        span.userData = { gx, gy: y, gz };
         grp.add(span);
         for (const sx of [-1.7, 1.7]) {
           const rail = new THREE.Mesh(
@@ -321,15 +406,15 @@ export function startTownscaper({ onBackToMenu }) {
         new THREE.MeshLambertMaterial({ color: bodyColor })
       );
       wall.position.y = cy + STORY_H / 2;
-      wall.userData = { gx, gz };
+      wall.userData = { gx, gy: y, gz };
       grp.add(wall);
 
       // Windows on exposed sides
       const sides = [
-        { exposed: nH <= y, x: 0, z: -CELL * 0.47, ry: 0 },
-        { exposed: sH <= y, x: 0, z: CELL * 0.47, ry: 0 },
-        { exposed: wH <= y, x: -CELL * 0.47, z: 0, ry: Math.PI / 2 },
-        { exposed: eH <= y, x: CELL * 0.47, z: 0, ry: Math.PI / 2 },
+        { exposed: !hasBlock(gx, y, gz - 1), x: 0, z: -CELL * 0.47, ry: 0 },
+        { exposed: !hasBlock(gx, y, gz + 1), x: 0, z: CELL * 0.47, ry: 0 },
+        { exposed: !hasBlock(gx - 1, y, gz), x: -CELL * 0.47, z: 0, ry: Math.PI / 2 },
+        { exposed: !hasBlock(gx + 1, y, gz), x: CELL * 0.47, z: 0, ry: Math.PI / 2 },
       ];
       for (const s of sides) {
         if (!s.exposed) continue;
@@ -350,10 +435,14 @@ export function startTownscaper({ onBackToMenu }) {
         }
       }
 
-      // Top of stack: Lighthouse Beacon, Rooftop Garden, Spire, or Pitched Roof
-      if (y === h - 1) {
+      // Top of block/stack: Lighthouse Beacon, Rooftop Garden, Spire, or Pitched Roof
+      if (!hasBlock(gx, y + 1, gz)) {
         const topY = cy + STORY_H;
-        const surrounded = nH >= h && sH >= h && wH >= h && eH >= h;
+        const surrounded =
+          hasBlock(gx, y, gz - 1) &&
+          hasBlock(gx, y, gz + 1) &&
+          hasBlock(gx - 1, y, gz) &&
+          hasBlock(gx + 1, y, gz);
         if (isLighthouse) {
           const lantern = new THREE.Mesh(
             new THREE.CylinderGeometry(1.1, 1.1, 1.4, 10),
@@ -448,38 +537,42 @@ export function startTownscaper({ onBackToMenu }) {
     let docks = 0;
     let towers = 0;
     let gardens = 0;
+    let skybases = 0;
     const usedColors = new Set();
 
     for (let z = 0; z < SIZE; z++) {
       for (let x = 0; x < SIZE; x++) {
         const st = columns[z][x];
         if (st.length === 0) continue;
-        totalBlocks += st.length;
-        for (const b of st) {
+        for (let y = 0; y < st.length; y++) {
+          const b = st[y];
+          if (!b) continue;
+          totalBlocks++;
           usedColors.add(b.colorIdx);
           if (b.kind === "house") homes++;
           else if (b.kind === "plaza") plazas++;
           else if (b.kind === "dock") docks++;
           else if (b.kind === "lighthouse") towers++;
-        }
-        if (
-          st.length > 0 &&
-          getH(x, z - 1) >= st.length &&
-          getH(x, z + 1) >= st.length &&
-          getH(x - 1, z) >= st.length &&
-          getH(x + 1, z) >= st.length
-        ) {
-          gardens++;
+          if (b.kind === "skycore" || (y > 0 && !st[y - 1])) skybases++;
+          if (
+            !hasBlock(x, y + 1, z) &&
+            hasBlock(x, y, z - 1) &&
+            hasBlock(x, y, z + 1) &&
+            hasBlock(x - 1, y, z) &&
+            hasBlock(x + 1, y, z)
+          ) {
+            gardens++;
+          }
         }
       }
     }
 
-    const pop = homes * 4 + towers * 2;
+    const pop = homes * 4 + towers * 2 + skybases * 2;
     const beauty = Math.min(
       1000,
-      Math.round(totalBlocks * 4 + usedColors.size * 28 + plazas * 45 + docks * 35 + towers * 65 + gardens * 55)
+      Math.round(totalBlocks * 4 + usedColors.size * 28 + plazas * 45 + docks * 35 + towers * 65 + gardens * 55 + skybases * 40)
     );
-    const happy = Math.min(100, Math.max(60, 72 + plazas * 4 + gardens * 5 + docks * 2));
+    const happy = Math.min(100, Math.max(60, 72 + plazas * 4 + gardens * 5 + docks * 2 + Math.min(10, skybases)));
 
     popEl.textContent = String(pop);
     homesEl.textContent = String(homes);
@@ -574,9 +667,17 @@ export function startTownscaper({ onBackToMenu }) {
       return;
     }
     const st = columns[gz][gx];
-    const top = st[st.length - 1];
+    const topIdx = st.findLastIndex(Boolean);
+    if (topIdx === -1) {
+      inspectorEl.classList.add("hidden");
+      return;
+    }
+    const top = st[topIdx];
+    const isFloating = st.some((b, i) => b && i > 0 && !st[i - 1]);
     const pal = PALETTE[top.colorIdx] || PALETTE[0];
     const label =
+      top.kind === "skycore" ? "Anti-Gravity Skybase Deck" :
+      isFloating ? "Floating Skybase Structure" :
       top.kind === "lighthouse" ? "Coastal Lighthouse" :
       top.kind === "plaza" ? "Town Plaza & Fountain" :
       top.kind === "dock" ? "Harbor Pier & Boat" :
@@ -687,9 +788,15 @@ export function startTownscaper({ onBackToMenu }) {
   let downX = 0;
   let downY = 0;
 
+  let walkerOnGround = false;
   const onKeyDown = (e) => {
     keys[e.key.toLowerCase()] = true;
-    if (e.key === " " && walkMode && walker.y <= 3.6) walker.vy = 11;
+    if (e.key === "[" && !walkMode) setBuildLayer(buildLayer - 1);
+    if (e.key === "]" && !walkMode) setBuildLayer(buildLayer + 1);
+    if (e.key === " " && walkMode && walkerOnGround) {
+      walker.vy = 12;
+      walkerOnGround = false;
+    }
   };
   const onKeyUp = (e) => {
     keys[e.key.toLowerCase()] = false;
@@ -732,26 +839,41 @@ export function startTownscaper({ onBackToMenu }) {
     if (hits.length === 0) return;
 
     let gx = -1;
+    let gy = buildLayer;
     let gz = -1;
+    let hitExistingBlock = false;
     const hit = hits[0];
     let obj = hit.object;
     while (obj && obj.userData?.gx === undefined) obj = obj.parent;
     if (obj && obj.userData?.gx !== undefined) {
       gx = obj.userData.gx;
       gz = obj.userData.gz;
+      gy = obj.userData.gy !== undefined ? obj.userData.gy : Math.max(0, columns[gz][gx].findLastIndex(Boolean));
+      hitExistingBlock = true;
     } else {
       const g = toGrid(hit.point.x, hit.point.z);
       gx = g.gx;
       gz = g.gz;
+      gy = buildLayer;
     }
     if (!inBounds(gx, gz)) return;
 
     if (e.button === 2 || activeTool === "erase") {
-      if (columns[gz][gx].length > 0) {
-        columns[gz][gx].pop();
+      if (hitExistingBlock && columns[gz][gx][gy]) {
+        columns[gz][gx][gy] = null;
+        trimColumn(gx, gz);
         rebuildWithNeighbors(gx, gz);
         updateStats();
         sfx.hit();
+      } else if (columns[gz][gx].length > 0) {
+        const topIdx = columns[gz][gx].findLastIndex(Boolean);
+        if (topIdx !== -1) {
+          columns[gz][gx][topIdx] = null;
+          trimColumn(gx, gz);
+          rebuildWithNeighbors(gx, gz);
+          updateStats();
+          sfx.hit();
+        }
       }
       return;
     }
@@ -763,19 +885,47 @@ export function startTownscaper({ onBackToMenu }) {
     }
     if (activeTool === "paint") {
       const st = columns[gz][gx];
-      if (st.length > 0) {
-        st[st.length - 1].colorIdx = activeColorIdx;
+      if (hitExistingBlock && st[gy]) {
+        st[gy].colorIdx = activeColorIdx;
         rebuildWithNeighbors(gx, gz);
         updateStats();
         sfx.pickup();
+      } else {
+        const topIdx = st.findLastIndex(Boolean);
+        if (topIdx !== -1) {
+          st[topIdx].colorIdx = activeColorIdx;
+          rebuildWithNeighbors(gx, gz);
+          updateStats();
+          sfx.pickup();
+        }
       }
       return;
     }
 
-    // Place block
-    if (columns[gz][gx].length < MAX_H) {
-      columns[gz][gx].push({ colorIdx: activeColorIdx, kind: activeTool });
-      rebuildWithNeighbors(gx, gz);
+    // Place block: if clicking an existing block face, place adjacent to that face (supports sideways skybases!)
+    let tx = gx;
+    let ty = gy;
+    let tz = gz;
+    if (hitExistingBlock && hit.face) {
+      const n = hit.face.normal.clone();
+      if (hit.object?.matrixWorld) {
+        const normalMatrix = new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld);
+        n.applyMatrix3(normalMatrix).normalize();
+      }
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      if (ay >= ax && ay >= az) {
+        ty = gy + (n.y >= 0 ? 1 : -1);
+      } else if (ax >= az) {
+        tx = gx + (n.x >= 0 ? 1 : -1);
+      } else {
+        tz = gz + (n.z >= 0 ? 1 : -1);
+      }
+    }
+    if (!inBounds(tx, tz) || ty < 0 || ty >= MAX_H) return;
+    while (columns[tz][tx].length <= ty) columns[tz][tx].push(null);
+    if (!columns[tz][tx][ty]) {
+      columns[tz][tx][ty] = { colorIdx: activeColorIdx, kind: activeTool };
+      rebuildWithNeighbors(tx, tz);
       updateStats();
       sfx.pickup();
     }
@@ -860,10 +1010,15 @@ export function startTownscaper({ onBackToMenu }) {
         const g = toGrid(wx, wz);
         if (!inBounds(g.gx, g.gz)) return true;
         const st = columns[g.gz][g.gx];
-        if (st.length === 0) return true;
-        const topKind = st[st.length - 1].kind;
-        if (topKind === "plaza" || topKind === "dock" || topKind === "bridge") return true;
-        return wy >= st.length * STORY_H + 0.5;
+        for (let y = 0; y < st.length; y++) {
+          const b = st[y];
+          if (!b) continue;
+          if (b.kind === "plaza" || b.kind === "dock" || b.kind === "bridge" || b.kind === "skycore") continue;
+          const bBot = 0.55 + y * STORY_H;
+          const bTop = bBot + STORY_H;
+          if (wy - 1.4 < bTop && wy + 0.4 > bBot) return false;
+        }
+        return true;
       };
       if (fwd || str) {
         const l = Math.hypot(fwd, str);
@@ -877,14 +1032,25 @@ export function startTownscaper({ onBackToMenu }) {
       walker.y += walker.vy * dt;
       const g = toGrid(walker.x, walker.z);
       let floorY = 2.2;
-      if (inBounds(g.gx, g.gz) && columns[g.gz][g.gx].length > 0) {
+      if (inBounds(g.gx, g.gz)) {
         const st = columns[g.gz][g.gx];
-        const topKind = st[st.length - 1].kind;
-        floorY = topKind === "plaza" || topKind === "dock" || topKind === "bridge" ? 2.6 : st.length * STORY_H + 1.8;
+        for (let y = 0; y < st.length; y++) {
+          const b = st[y];
+          if (!b) continue;
+          const cy = 0.55 + y * STORY_H;
+          const surf =
+            b.kind === "skycore" ? cy + 0.7 + 1.6 :
+            (b.kind === "plaza" || b.kind === "dock" || b.kind === "bridge") ? cy + 0.7 + 1.5 :
+            cy + STORY_H + 1.6;
+          if (surf <= walker.y + 1.8 && surf > floorY) floorY = surf;
+        }
       }
-      if (walker.y < floorY) {
+      if (walker.y <= floorY) {
         walker.y = floorY;
         walker.vy = 0;
+        walkerOnGround = true;
+      } else {
+        walkerOnGround = false;
       }
       camera.position.set(walker.x, walker.y, walker.z);
       camera.lookAt(
@@ -926,6 +1092,8 @@ export function startTownscaper({ onBackToMenu }) {
         p.mesh.rotation.z = Math.sin(t * 1.5 + p.phase) * 0.08;
       } else if (p.type === "beacon") {
         p.mesh.rotation.y += dt * 1.6;
+      } else if (p.type === "propeller") {
+        p.mesh.rotation.y += dt * 7.5;
       }
     }
     for (const sg of seagulls) {
