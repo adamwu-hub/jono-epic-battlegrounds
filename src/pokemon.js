@@ -304,14 +304,40 @@ const RAID_ARENAS = [
   { id: "suther_raid", x: 180, z: 1540, name: "Sutherland Raid Gym", trainer: "Raid Boss Greninja", tier: 3, cp: "20,500", bossId: "greninja", level: 7, color: "#1f6feb", hex: 0x1f6feb },
 ];
 
+const MAX_MON_LEVEL = 40;
+
+function calcMonScale(level) {
+  return 1 + (clamp(level, 1, MAX_MON_LEVEL) - 1) * 0.08;
+}
+
+function powerUpDustCost(level) {
+  return 30 + (clamp(level, 1, MAX_MON_LEVEL) - 1) * 20;
+}
+
 function calcMonCp(sp, level) {
-  const scale = 1 + (level - 1) * 0.1;
+  const scale = calcMonScale(level);
   return Math.round((sp.hp + sp.atk * 4) * scale * 12);
+}
+
+function applyMonLevel(mon, targetLevel) {
+  const sp = PK_SPECIES.find((s) => s.id === mon.speciesId) || PK_SPECIES[0];
+  const lvl = clamp(targetLevel, 1, MAX_MON_LEVEL);
+  const scale = calcMonScale(lvl);
+  const prevMax = mon.maxHp || Math.round(sp.hp * scale);
+  const newMax = Math.round(sp.hp * scale);
+  const hpGain = Math.max(0, newMax - prevMax);
+  mon.level = lvl;
+  mon.cp = calcMonCp(sp, lvl);
+  mon.maxHp = newMax;
+  mon.curHp = mon.curHp > 0 ? clamp(mon.curHp + hpGain, 1, newMax) : 0;
+  mon.atk = Math.round(sp.atk * scale);
+  return mon;
 }
 
 function makeMonInstance(speciesId, level = 5) {
   const sp = PK_SPECIES.find((s) => s.id === speciesId) || PK_SPECIES[0];
-  const scale = 1 + (level - 1) * 0.1;
+  const lvl = clamp(level, 1, MAX_MON_LEVEL);
+  const scale = calcMonScale(lvl);
   return {
     uid: `${sp.id}_${Math.random().toString(36).slice(2, 7)}`,
     speciesId: sp.id,
@@ -319,8 +345,8 @@ function makeMonInstance(speciesId, level = 5) {
     icon: sp.icon,
     hex: sp.hex,
     types: sp.types,
-    level,
-    cp: calcMonCp(sp, level),
+    level: lvl,
+    cp: calcMonCp(sp, lvl),
     maxHp: Math.round(sp.hp * scale),
     curHp: Math.round(sp.hp * scale),
     atk: Math.round(sp.atk * scale),
@@ -673,10 +699,25 @@ export function startPokemonChampionships({ onBackToMenu }) {
     sfx.pickup();
   };
 
-  // Wild 3D Spawns
+  // Wild 3D Spawns (weighted so pseudo-legendaries & Mewtwo are genuinely rare)
+  const WILD_WEIGHTS = {
+    pikachu: 18, charizard: 12, blastoise: 12, venusaur: 12,
+    gengar: 10, lucario: 9, greninja: 9,
+    dragonite: 4, garchomp: 4, mewtwo: 1,
+  };
+  const TOTAL_WILD_WEIGHT = PK_SPECIES.reduce((sum, sp) => sum + (WILD_WEIGHTS[sp.id] || 8), 0);
+  function pickWeightedWildSpecies() {
+    let r = Math.random() * TOTAL_WILD_WEIGHT;
+    for (const sp of PK_SPECIES) {
+      r -= (WILD_WEIGHTS[sp.id] || 8);
+      if (r <= 0) return sp;
+    }
+    return PK_SPECIES[0];
+  }
+
   const wildSpawns = [];
   function spawnWildMon(nearX = null, nearZ = null) {
-    const sp = PK_SPECIES[Math.floor(Math.random() * PK_SPECIES.length)];
+    const sp = pickWeightedWildSpecies();
     let x = nearX !== null ? nearX + (Math.random() - 0.5) * 260 : (Math.random() - 0.5) * (WORLD_HALF * 1.7);
     let z = nearZ !== null ? nearZ + (Math.random() - 0.5) * 260 : (Math.random() - 0.5) * (WORLD_HALF * 1.7);
     x = clamp(x, -WORLD_HALF + 40, WORLD_HALF - 40);
@@ -797,8 +838,13 @@ export function startPokemonChampionships({ onBackToMenu }) {
     const dustMult = activeBerryId && ITEM_META[activeBerryId].dustMult ? ITEM_META[activeBerryId].dustMult : 1;
     const ringBonus = ringSize < 40 ? 1.35 : ringSize < 75 ? 1.15 : 0.9;
     const quality = ringSize < 40 ? "EXCELLENT!" : ringSize < 75 ? "GREAT!" : "NICE!";
-    const baseRate = activeWild.isRaidBoss ? 0.36 : 0.32;
-    const chance = Math.min(0.92, baseRate * ballMult * berryMult * ringBonus);
+    const rarityRate =
+      activeWild.species.id === "mewtwo" ? 0.10 :
+      (activeWild.species.id === "dragonite" || activeWild.species.id === "garchomp") ? 0.16 :
+      0.30;
+    const baseRate = activeWild.isRaidBoss ? Math.min(0.28, rarityRate + 0.08) : rarityRate;
+    const levelPenalty = Math.max(0.55, 1 - (activeWild.level - 3) * 0.03);
+    const chance = Math.min(0.88, baseRate * ballMult * berryMult * ringBonus * levelPenalty);
 
     if (Math.random() < chance) {
       const caught = makeMonInstance(activeWild.species.id, activeWild.level);
@@ -849,15 +895,14 @@ export function startPokemonChampionships({ onBackToMenu }) {
       row.style.cssText = "display:flex;gap:6px;";
       const lvlBtn = document.createElement("button");
       lvlBtn.className = "mini-btn";
-      lvlBtn.textContent = "Power Up (30 ✨)";
-      lvlBtn.disabled = stardust < 30;
+      const isMaxed = m.level >= MAX_MON_LEVEL;
+      const cost = powerUpDustCost(m.level);
+      lvlBtn.textContent = isMaxed ? `MAX Lv.${MAX_MON_LEVEL}` : `Power Up (${cost} ✨)`;
+      lvlBtn.disabled = isMaxed || stardust < cost;
       lvlBtn.onclick = () => {
-        if (stardust < 30) return;
-        stardust -= 30;
-        m.level++;
-        m.maxHp = Math.round(m.maxHp * 1.09);
-        m.curHp = m.maxHp;
-        m.atk = Math.round(m.atk * 1.09);
+        if (m.level >= MAX_MON_LEVEL || stardust < cost) return;
+        stardust -= cost;
+        applyMonLevel(m, m.level + 1);
         sfx.levelUp();
         renderPartyModal();
       };
@@ -912,11 +957,12 @@ export function startPokemonChampionships({ onBackToMenu }) {
             fainted.curHp = Math.round(fainted.maxHp * 0.6);
             sfx.pickup();
           } else if (meta.kind === "candy") {
+            if (lead.level >= MAX_MON_LEVEL) {
+              showBanner(`${lead.name} is already at MAX Lv.${MAX_MON_LEVEL}!`, "#ffa657", 2.0);
+              return;
+            }
             bag[id]--;
-            lead.level++;
-            lead.maxHp = Math.round(lead.maxHp * 1.1);
-            lead.curHp = lead.maxHp;
-            lead.atk = Math.round(lead.atk * 1.1);
+            applyMonLevel(lead, lead.level + 1);
             sfx.levelUp();
           }
           renderBagModal();
@@ -941,15 +987,20 @@ export function startPokemonChampionships({ onBackToMenu }) {
   }
 
   function startRaid(arena) {
+    const aliveIdx = party.slice(0, 3).findIndex((m) => m.curHp > 0);
+    if (aliveIdx === -1) {
+      showBanner("Your Raid Team has fainted! Use Revives/Potions in Bag (I)!", "#ff7b72", 2.8);
+      return;
+    }
     sceneMode = "raid";
     activeRaid = arena;
     raidTimer = 180;
     const sp = PK_SPECIES.find((p) => p.id === arena.bossId) || PK_SPECIES[0];
     raidBoss = makeMonInstance(sp.id, arena.level);
-    raidBoss.maxHp = Math.round(raidBoss.maxHp * (2.2 + arena.tier * 0.45));
+    raidBoss.maxHp = Math.round(raidBoss.maxHp * (3.0 + arena.tier * 1.15));
     raidBoss.curHp = raidBoss.maxHp;
-    activePartyIdx = 0;
-    party.slice(0, 3).forEach((m) => (m.curHp = m.maxHp));
+    raidBoss.atk = Math.round(raidBoss.atk * (1.0 + arena.tier * 0.12));
+    activePartyIdx = aliveIdx;
 
     playerArena = { x: arena.x, z: arena.z + 24, dashCd: 0, dashTimer: 0, dx: 0, dz: 0, megaGauge: 0, megaTimer: 0, moveCds: [0, 0, 0, 0] };
     bossArena = { x: arena.x, z: arena.z - 22, cd: 1.1, strafe: 1, strafeTimer: 1.0 };
@@ -990,7 +1041,7 @@ export function startPokemonChampionships({ onBackToMenu }) {
     if (won && activeRaid) {
       if (!badges.has(activeRaid.id)) incrementStat("pkBadges", 1);
       badges.add(activeRaid.id);
-      stardust += 180;
+      stardust += 120;
       addBagItem("ultra_ball", 3);
       addBagItem("golden_razz", 2);
       addBagItem("rare_candy", 1);
