@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 
 const DINO_SAVE_KEY = "eb_dino_save_v1";
 
@@ -65,6 +65,7 @@ function loadSave() {
 }
 
 function writeSave(save) {
+  if (isWkyAdmin()) return;
   try {
     localStorage.setItem(DINO_SAVE_KEY, JSON.stringify(save));
   } catch {}
@@ -82,6 +83,12 @@ export function startDino({ onBackToMenu }) {
   root.classList.remove("hidden");
 
   const save = loadSave();
+  if (isWkyAdmin()) {
+    save.coins = 99999;
+    save.unlockedLevel = LEVELS.length;
+    save.ownedSkins = SKINS.map((s) => s.id);
+    for (const u of UPGRADE_DEFS) save.upgrades[u.key] = true;
+  }
   let running = true;
   let mode = "menu"; // 'menu' | 'playing' | 'gameover' | 'victory'
   let curLevel = LEVELS[0];

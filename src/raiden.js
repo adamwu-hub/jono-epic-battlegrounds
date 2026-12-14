@@ -1,6 +1,6 @@
 import { sfx } from "./audio.js";
 import { recordMaxStat } from "./leaderboard.js";
-import { getPartyMembers, getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
+import { getPartyMembers, getPlayerProfile, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 
 const RAIDEN_SAVE_KEY = "eb_raiden_save_v1";
 
@@ -99,7 +99,24 @@ export function startRaiden({ onBackToMenu }) {
   } catch {
     // ignore
   }
+  const wkyMode = isWkyAdmin();
+  if (wkyMode) {
+    save = {
+      ...save,
+      credits: 99999,
+      maxLevel: Math.max(save.maxLevel || 1, 50),
+      totalKills: Math.max(save.totalKills || 0, 9999),
+      noHitBossClears: Math.max(save.noHitBossClears || 0, 10),
+      unlockedWeapons: RD_WEAPONS.map((w) => w.id),
+      weaponId: "omega",
+      hullLv: 8,
+      thrusterLv: 8,
+      bombLv: 6,
+      droneLv: 2,
+    };
+  }
   function persist() {
+    if (wkyMode) return;
     localStorage.setItem(RAIDEN_SAVE_KEY, JSON.stringify(save));
     recordMaxStat("raidenMaxLevel", save.maxLevel);
   }

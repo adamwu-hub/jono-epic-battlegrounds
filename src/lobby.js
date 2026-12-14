@@ -40,6 +40,10 @@ try {
   // ignore
 }
 
+export function isWkyAdmin() {
+  return Boolean(profile && profile.username === "WKY");
+}
+
 let isHostingParty = false;
 let partyMembers = []; // real invited players (max 14 + host = 15)
 let joinedRoom = null; // { roomId, hostId, hostName, hostPreview, members, launchedGame }
@@ -437,6 +441,10 @@ export function initLobby(onPartyGameLaunch) {
     const passHash = await hashPassword(pw, key);
 
     if (authMode === "signup") {
+      if (key === "wky") {
+        showAuthError("Reserved admin account! Switch to Log In.");
+        return false;
+      }
       if (accounts[key]) {
         showAuthError("That username is already taken! Switch to Log In.");
         return false;
@@ -446,22 +454,33 @@ export function initLobby(onPartyGameLaunch) {
       saveAccounts(accounts);
       profile = { username: u, nickname: n };
     } else {
-      const acct = accounts[key];
-      if (!acct) {
-        showAuthError("Account not found! Switch to Create Account.");
-        return false;
+      if (key === "wky") {
+        if (u !== "WKY" || pw !== "192837465") {
+          showAuthError("Incorrect WKY admin credentials!");
+          return false;
+        }
+        accounts[key] = { username: "WKY", nickname: "WKY", passHash };
+        saveAccounts(accounts);
+        profile = { username: "WKY", nickname: "WKY" };
+      } else {
+        const acct = accounts[key];
+        if (!acct) {
+          showAuthError("Account not found! Switch to Create Account.");
+          return false;
+        }
+        if (acct.passHash !== passHash) {
+          showAuthError("Incorrect password! Please try again.");
+          return false;
+        }
+        profile = { username: acct.username, nickname: acct.nickname || acct.username };
       }
-      if (acct.passHash !== passHash) {
-        showAuthError("Incorrect password! Please try again.");
-        return false;
-      }
-      profile = { username: acct.username, nickname: acct.nickname || acct.username };
     }
 
     errorEl.classList.add("hidden");
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     localStorage.setItem("eb_ek_username_v1", profile.username);
     sendHeartbeat();
+    if (typeof syncWkyAdminPanel === "function") syncWkyAdminPanel();
     return true;
   }
 
@@ -676,6 +695,75 @@ export function initLobby(onPartyGameLaunch) {
       if (e.key === "Enter") redeemSecretCode();
     });
   }
+
+  // WKY Exclusive Admin Commands Panel
+  let wkyAdminWrap = document.getElementById("wky-admin-wrap");
+  if (!wkyAdminWrap) {
+    wkyAdminWrap = document.createElement("div");
+    wkyAdminWrap.id = "wky-admin-wrap";
+    wkyAdminWrap.style.cssText = "position:fixed;top:10px;right:12px;z-index:60;display:none;flex-direction:column;align-items:flex-end;gap:6px;";
+    wkyAdminWrap.innerHTML = `
+      <button id="wky-admin-toggle" type="button" class="mini-btn" style="background:linear-gradient(90deg,#f2cc60,#ff7b72);color:#0d1117;border:none;font-weight:900;padding:5px 11px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.45);">⚡ WKY ADMIN</button>
+      <div id="wky-admin-panel" class="hidden" style="width:270px;background:rgba(13,17,23,0.95);border:1px solid #f2cc60;border-radius:12px;padding:10px;color:#e6edf3;font-size:11px;display:flex;flex-direction:column;gap:7px;box-shadow:0 10px 28px rgba(0,0,0,0.6);">
+        <strong style="color:#f2cc60;font-size:12px;">⚡ WKY ADMIN COMMANDS</strong>
+        <div style="display:flex;gap:5px;">
+          <input id="wky-cmd-input" type="text" placeholder="/god, /heal, /allguns, /tp_secret..." style="flex:1;min-width:0;padding:5px 7px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:11px;" />
+          <button id="wky-cmd-run" type="button" class="mini-btn" style="background:#f2cc60;color:#0d1117;border:none;font-weight:800;">Run</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <button type="button" data-wkycmd="/god" class="mini-btn">🛡️ /god</button>
+          <button type="button" data-wkycmd="/heal" class="mini-btn">❤️ /heal</button>
+          <button type="button" data-wkycmd="/allguns" class="mini-btn">🔫 /allguns</button>
+          <button type="button" data-wkycmd="/tp_secret" class="mini-btn">🥚 /tp_secret</button>
+          <button type="button" data-wkycmd="/maxraiden" class="mini-btn">🚀 /maxraiden</button>
+          <button type="button" data-wkycmd="/confetti" class="mini-btn">🎉 /confetti</button>
+        </div>
+        <div id="wky-cmd-status" style="color:#56d364;min-height:14px;"></div>
+      </div>
+    `;
+    document.body.appendChild(wkyAdminWrap);
+  }
+  const wkyToggle = document.getElementById("wky-admin-toggle");
+  const wkyPanel = document.getElementById("wky-admin-panel");
+  const wkyInput = document.getElementById("wky-cmd-input");
+  const wkyRun = document.getElementById("wky-cmd-run");
+  const wkyStatus = document.getElementById("wky-cmd-status");
+
+  function syncWkyAdminPanel() {
+    if (wkyAdminWrap) wkyAdminWrap.style.display = isWkyAdmin() ? "flex" : "none";
+  }
+  syncWkyAdminPanel();
+
+  function runWkyAdminCmd(rawCmd) {
+    if (!isWkyAdmin()) return;
+    const cmd = String(rawCmd || "").trim().toLowerCase();
+    if (!cmd) return;
+    if (cmd === "/confetti") {
+      spawnMenuConfetti(["👑", "⚡", "🎉", "🔥"]);
+      if (wkyStatus) wkyStatus.textContent = "Admin confetti launched!";
+      return;
+    }
+    if (cmd === "/maxraiden") {
+      skipRaidenLevel(50);
+      addRaidenCredits(99999);
+      if (wkyStatus) wkyStatus.textContent = "Raiden max levels & credits applied!";
+    }
+    window.dispatchEvent(new CustomEvent("wky-admin-cmd", { detail: { cmd } }));
+    if (wkyStatus && cmd !== "/maxraiden") wkyStatus.textContent = `Executed ${cmd}`;
+  }
+
+  if (wkyToggle && wkyPanel) {
+    wkyToggle.onclick = () => wkyPanel.classList.toggle("hidden");
+  }
+  if (wkyRun && wkyInput) {
+    wkyRun.onclick = () => { runWkyAdminCmd(wkyInput.value); wkyInput.value = ""; };
+    wkyInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { runWkyAdminCmd(wkyInput.value); wkyInput.value = ""; }
+    });
+  }
+  wkyAdminWrap?.querySelectorAll("[data-wkycmd]").forEach((btn) => {
+    btn.onclick = () => runWkyAdminCmd(btn.dataset.wkycmd);
+  });
 
   function getOrCreateGuestModal() {
     let gm = document.getElementById("guest-party-modal");

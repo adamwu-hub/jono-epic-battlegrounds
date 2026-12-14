@@ -14,7 +14,7 @@ import { startAmongUs } from "./amongus.js";
 import { startPacMan } from "./pacman.js";
 import { startTowerDefense } from "./td.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
-import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync } from "./lobby.js";
+import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 let catovSync = null;
 let activeMiniCleanup = null;
 import {
@@ -589,8 +589,55 @@ function centerCameraImmediate() {
   }
 }
 
+let duckShrineFound = false;
+
+function applyWkyCatovMax() {
+  if (!player || !isWkyAdmin()) return;
+  for (const wId of WEAPON_ORDER) {
+    player.discoveredWeapons.add(wId);
+    if (!player.stash.some((it) => it.kind === "weapon" && it.weaponId === wId)) {
+      player.stash.push({ kind: "weapon", weaponId: wId });
+    }
+  }
+  const topWeapons = WEAPON_ORDER.slice(-2);
+  player.mainSlots = [topWeapons[0] || "makarov", topWeapons[1] || null];
+  player.activeSlot = 0;
+  player.meleeWeapon = MELEE_WEAPONS.master_sword || player.meleeWeapon;
+  const allPacks = Object.values(BACKPACKS);
+  if (allPacks.length > 0) player.backpack = allPacks[allPacks.length - 1];
+  player.infiniteXp = true;
+  player.spendableXp = 99999;
+  player.teleporterUnlocked = true;
+  for (const k of Object.keys(player.reserveAmmo)) player.reserveAmmo[k] = 999;
+  if (player.unlockedAreas) {
+    ["area1", "area2", "area3", "area4"].forEach((a) => player.unlockedAreas.add(a));
+  }
+}
+
+window.addEventListener("wky-admin-cmd", (ev) => {
+  if (!player || !isWkyAdmin() || state !== "playing") return;
+  const cmd = ev.detail?.cmd;
+  if (cmd === "/god") {
+    player.maxHp = 9999; player.hp = 9999;
+    bannerText = "⚡ WKY ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
+  } else if (cmd === "/heal") {
+    player.hp = player.maxHp;
+    bannerText = "⚡ WKY ADMIN: FULL HP RESTORED!"; bannerTimer = 2.0;
+  } else if (cmd === "/allguns") {
+    applyWkyCatovMax();
+    bannerText = "⚡ WKY ADMIN: ALL GUNS IN STASH!"; bannerTimer = 2.4;
+  } else if (cmd === "/tp_secret") {
+    enterZone("base");
+    player.x = 110; player.y = 110;
+    centerCameraImmediate();
+    bannerText = "⚡ TELEPORTED TO DUCKOV GOLDEN SHRINE!"; bannerTimer = 2.4;
+  }
+});
+
 function resetFullRun() {
+  duckShrineFound = false;
   player = new Player(430, 340);
+  if (isWkyAdmin()) applyWkyCatovMax();
   score = 0;
   kills = 0;
   timeOfDay = 0.35;
@@ -1750,6 +1797,18 @@ function handleInteract() {
   if (!world) return;
   if (world.puzzle && interactVaultPuzzle()) return;
   if (world.id === "base") {
+    if (!duckShrineFound && Math.hypot(player.x - 75, player.y - 75) < 55) {
+      duckShrineFound = true;
+      player.spendableXp += 500;
+      player.hp = player.maxHp;
+      const bonusId = AREA1_ORDER[Math.min(AREA1_ORDER.length - 1, 4)] || "makarov";
+      player.discoveredWeapons.add(bonusId);
+      player.stash.push({ kind: "weapon", weaponId: bonusId });
+      sfx.levelUp();
+      bannerText = "🥚 EASTER EGG FOUND: SECRET DUCKOV SHRINE! (+500 XP & Rare Gun in Stash!)";
+      bannerTimer = 3.8;
+      return;
+    }
     const act = getNearbyBaseAction();
     if (!act) return;
     if (act.kind === "stash") {
@@ -2555,6 +2614,25 @@ function drawWorld() {
     ctx.font = "700 12px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(h.name.toUpperCase(), h.x + h.w / 2, h.y + 28);
+  }
+
+  // Secret Golden Duck Shrine in base corner (75, 75)
+  if (world.id === "base") {
+    ctx.save();
+    ctx.translate(75, 75);
+    ctx.fillStyle = duckShrineFound ? "#30363d" : "#f2cc60";
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0d1117";
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🦆", 0, 1);
+    ctx.fillStyle = duckShrineFound ? "#8b949e" : "#f2cc60";
+    ctx.font = "bold 10px sans-serif";
+    ctx.fillText(duckShrineFound ? "SHRINE CLAIMED" : "SECRET SHRINE [E]", 0, -26);
+    ctx.restore();
   }
 
   // Loot crates

@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
+import { getPlayerProfile, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 
 const WORLD_HALF = 2200; // 4400 x 4400 Greater Sydney, NSW 3D Open World
 const MAX_POKEMON_STORAGE = 300;
@@ -617,8 +617,10 @@ export function startPokemonChampionships({ onBackToMenu }) {
   const discoveredFacts = new Set();
   const stopCooldowns = new Map();
 
+  const wkyMode = isWkyAdmin();
   const pkSaveKey = `eb_pk_save_v1_${getPlayerProfile().username.toLowerCase()}`;
   function savePokemonProgress() {
+    if (wkyMode) return;
     try {
       const payload = {
         party: party.map((m) => ({ speciesId: m.speciesId, level: m.level, curHp: m.curHp })),
@@ -656,7 +658,29 @@ export function startPokemonChampionships({ onBackToMenu }) {
       if (Array.isArray(parsed.discoveredFacts)) parsed.discoveredFacts.forEach((f) => discoveredFacts.add(f));
     }
   } catch {}
+  if (wkyMode) {
+    stardust = 99999;
+    party = [
+      makeMonInstance("mewtwo", 40),
+      makeMonInstance("dragonite", 40),
+      makeMonInstance("garchomp", 40),
+      makeMonInstance("charizard", 40),
+      makeMonInstance("lucario", 40),
+      makeMonInstance("greninja", 40),
+    ];
+    for (const k of Object.keys(bag)) bag[k] = 35;
+  }
   const pkSaveInterval = setInterval(savePokemonProgress, 3000);
+
+  // Secret Sydney Harbour Golden Egg Easter Egg
+  const secretEgg = { x: 740, z: 45, found: false };
+  const secretEggMesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(2.4, 1),
+    new THREE.MeshStandardMaterial({ color: 0xf2cc60, emissive: 0xffa657, emissiveIntensity: 0.7, metalness: 0.5, roughness: 0.2 })
+  );
+  secretEggMesh.position.set(secretEgg.x, 3.2, secretEgg.z);
+  secretEggMesh.scale.set(0.9, 1.35, 0.9);
+  scene.add(secretEggMesh);
 
   // Sydney NSW Starting Address Picker Modal
   const addrOverlay = document.createElement("div");
@@ -1126,6 +1150,16 @@ export function startPokemonChampionships({ onBackToMenu }) {
         showBanner(`🌍 ${s.name}: ${s.fact}`, "#79c0ff", 5.5);
         return;
       }
+    }
+
+    if (!secretEgg.found && Math.hypot(trainer.x - secretEgg.x, trainer.z - secretEgg.z) < 16) {
+      secretEgg.found = true;
+      secretEggMesh.visible = false;
+      stardust += 500;
+      addBagItem("rare_candy", 3);
+      sfx.levelUp();
+      showBanner("🥚 EASTER EGG FOUND: Secret Sydney Harbour Egg! (+500 ✨ & +3 🍬)", "#f2cc60", 4.5);
+      return;
     }
 
     for (const a of RAID_ARENAS) {

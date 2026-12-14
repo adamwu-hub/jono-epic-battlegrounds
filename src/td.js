@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
 
 const TD_SAVE_KEY = "eb_td_save_v1";
 
@@ -114,8 +114,8 @@ export function startTowerDefense({ onBackToMenu }) {
 
   let running = true;
   let mapIdx = 0;
-  let gold = 280;
-  let lives = 20;
+  let gold = isWkyAdmin() ? 99999 : 280;
+  let lives = isWkyAdmin() ? 999 : 20;
   let wave = 0;
   let speed = 1;
   let autoWave = false;

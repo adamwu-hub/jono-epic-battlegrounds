@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { createPartyPlayerSync, getPartyMembers } from "./lobby.js";
+import { createPartyPlayerSync, getPartyMembers, isWkyAdmin } from "./lobby.js";
 import { WEAPONS } from "./weapons.js";
 
 const ISLAND_HALF = 2500; // 5000 x 5000 3D Island (~10x area)
@@ -484,6 +484,41 @@ export function startBattleRoyale({ onBackToMenu }) {
     vehicles.push({ x: vx, y: vy, z: vz, yaw: 0, mesh: vg, occupied: false });
   }
 
+  // Hidden Secret Sky Vault Easter Egg Bunker at (-1880, 1880)
+  {
+    const vx = -1880;
+    const vz = 1880;
+    const vy = getTerrainHeight(vx, vz);
+    const vaultGrp = new THREE.Group();
+    const bunker = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 7, 14),
+      new THREE.MeshLambertMaterial({ color: 0x1c2541 })
+    );
+    bunker.position.set(0, 3.5, 0);
+    const roofRim = new THREE.Mesh(
+      new THREE.BoxGeometry(14.8, 0.7, 14.8),
+      new THREE.MeshBasicMaterial({ color: 0xf2cc60 })
+    );
+    roofRim.position.set(0, 7.2, 0);
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 1.4, 24, 8),
+      new THREE.MeshBasicMaterial({ color: 0x39c5cf, transparent: true, opacity: 0.25 })
+    );
+    beacon.position.set(0, 19, 0);
+    vaultGrp.add(bunker, roofRim, beacon);
+    vaultGrp.position.set(vx, vy, vz);
+    scene.add(vaultGrp);
+
+    const scMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 2.0, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0xf2cc60, emissive: 0xffa657, emissiveIntensity: 0.6 })
+    );
+    scMesh.position.set(vx, vy + 8.5, vz);
+    scene.add(scMesh);
+    chests.push({ x: vx, y: vy + 7.5, z: vz, opened: false, isSecretVault: true, mesh: scMesh });
+  }
+
+  const wkyMode = isWkyAdmin();
   const player = {
     x: bus.x,
     y: bus.y,
@@ -491,13 +526,21 @@ export function startBattleRoyale({ onBackToMenu }) {
     vy: 0,
     yaw: 0,
     pitch: -0.22,
-    hp: 100,
-    maxHp: 100,
-    shield: 50,
-    maxShield: 100,
-    wood: 150,
+    hp: wkyMode ? 500 : 100,
+    maxHp: wkyMode ? 500 : 100,
+    shield: wkyMode ? 500 : 50,
+    maxShield: wkyMode ? 500 : 100,
+    wood: wkyMode ? 9999 : 150,
     kills: 0,
-    slots: [{ kind: "weapon", loot: LOOT_TABLE[2] }, null, null, null, null],
+    slots: wkyMode
+      ? [
+          { kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+          { kind: "weapon", loot: { id: "awm", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } },
+          { kind: "weapon", loot: { id: "hellfire", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+          { kind: "medkit", val: 75 },
+          { kind: "shield", val: 50 },
+        ]
+      : [{ kind: "weapon", loot: LOOT_TABLE[2] }, null, null, null, null],
     activeSlot: 0,
     fireCooldown: 0,
     inBus: true,
@@ -1107,7 +1150,34 @@ export function startBattleRoyale({ onBackToMenu }) {
     window.removeEventListener("mouseup", onMouseUp);
     renderer.domElement.removeEventListener("contextmenu", onContextMenu);
     document.removeEventListener("pointerlockchange", onPointerLockChange);
+  const onWkyAdminCmd = (ev) => {
+    if (!isWkyAdmin()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/god") {
+      player.maxHp = 9999; player.hp = 9999; player.maxShield = 9999; player.shield = 9999; player.wood = 9999;
+      bannerText = "⚡ WKY ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
+    } else if (cmd === "/heal") {
+      player.hp = player.maxHp; player.shield = player.maxShield;
+      bannerText = "⚡ WKY ADMIN: FULL HP & SHIELD!"; bannerTimer = 2.2;
+    } else if (cmd === "/allguns") {
+      player.slots = [
+        { kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+        { kind: "weapon", loot: { id: "awm", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } },
+        { kind: "weapon", loot: { id: "hellfire", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+        { kind: "medkit", val: 75 },
+        { kind: "shield", val: 50 },
+      ];
+      bannerText = "⚡ WKY ADMIN: MYTHIC LOADOUT!"; bannerTimer = 2.2;
+    } else if (cmd === "/tp_secret") {
+      player.inBus = false; player.gliding = false;
+      player.x = -1870; player.z = 1880; player.y = getTerrainHeight(-1870, 1880) + 10;
+      bannerText = "⚡ TELEPORTED TO SECRET SKY VAULT!"; bannerTimer = 2.5;
+    }
+  };
+  window.addEventListener("wky-admin-cmd", onWkyAdminCmd);
+
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("wky-admin-cmd", onWkyAdminCmd);
     renderer.dispose();
     container.classList.add("hidden");
     container.innerHTML = "";
@@ -1700,6 +1770,17 @@ export function startBattleRoyale({ onBackToMenu }) {
         ch.opened = true;
         scene.remove(ch.mesh);
         sfx.chestOpen();
+        if (ch.isSecretVault) {
+          player.wood += 500;
+          player.hp = player.maxHp;
+          player.shield = player.maxShield;
+          addBrXp(250);
+          givePlayerItem({ kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } });
+          bannerText = "🥚 EASTER EGG FOUND: SECRET SKY VAULT! (+500 WOOD & MYTHIC SCAR!)";
+          bannerTimer = 4.0;
+          addFeed("🥚 Secret Sky Vault discovered!");
+          continue;
+        }
         player.wood += 30;
         addBrXp(25);
         const dropLoot = LOOT_TABLE[Math.floor(Math.random() * LOOT_TABLE.length)];
