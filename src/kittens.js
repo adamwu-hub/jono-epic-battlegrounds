@@ -402,7 +402,10 @@ export function startExplodingKittens({ onBackToMenu }) {
       pushHostState();
       return;
     }
-    const actorIdx = players.findIndex((p) => p.id === act.playerId);
+    let actorIdx = players.findIndex((p) => p.id === act.playerId);
+    if (actorIdx === -1 && act.playerName) {
+      actorIdx = players.findIndex((p) => p.name === act.playerName);
+    }
     if (actorIdx === -1 || actorIdx !== currentIdx) return;
     const actor = players[actorIdx];
     if (act.kind === "draw") {
@@ -443,7 +446,7 @@ export function startExplodingKittens({ onBackToMenu }) {
     gameScreen.classList.remove("hidden");
     choiceModal.classList.add("hidden");
 
-    const totalPlayers = Math.min(15, 1 + numBots);
+    const totalPlayers = Math.min(15, Math.max(1 + activeParty.length, 1 + numBots));
     recipeTitleEl.textContent = `${selectedRecipe.name.toUpperCase()} (${totalPlayers} PLAYERS)`;
     if (realPlayersHudEl) {
       realPlayersHudEl.textContent =
@@ -572,7 +575,11 @@ export function startExplodingKittens({ onBackToMenu }) {
     if (isRemoteClient) {
       if (!clientSnapshot) return;
       const snap = clientSnapshot;
-      const myIdx = snap.players.findIndex((p) => p.id === roomCtx.myId);
+      const myProf = getPlayerProfile();
+      let myIdx = snap.players.findIndex((p) => p.id === roomCtx.myId);
+      if (myIdx === -1 && myProf.username) {
+        myIdx = snap.players.findIndex((p) => p.name === myProf.username);
+      }
       const me = snap.players[myIdx] || snap.players[0];
       const cur = snap.players[snap.currentIdx] || snap.players[0];
       const isMyTurn = snap.currentIdx === myIdx && !snap.gameOver;
@@ -631,7 +638,7 @@ export function startExplodingKittens({ onBackToMenu }) {
         btn.style.cssText = `min-width:112px;max-width:112px;height:148px;border-radius:10px;border:2px solid ${def.color};background:rgba(15,20,30,0.95);color:#e6edf3;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;text-align:center;`;
         btn.innerHTML = `<span style="font-size:26px;">${def.icon}</span><strong style="font-size:11px;color:${def.color};">${def.name}</strong><span style="font-size:9px;color:#8b949e;line-height:1.2;">${def.desc.slice(0, 48)}</span>`;
         btn.onclick = () => {
-          if (isMyTurn) sendRemoteAction({ kind: "play", playerId: roomCtx.myId, cardIdx: idx });
+          if (isMyTurn) sendRemoteAction({ kind: "play", playerId: roomCtx.myId, playerName: getPlayerProfile().username, cardIdx: idx });
         };
         handEl.appendChild(btn);
       });
@@ -847,7 +854,7 @@ export function startExplodingKittens({ onBackToMenu }) {
         discard.push(savedBy.id);
         sfx.shieldDrink();
         let insertIdx = Math.floor(Math.random() * (deck.length + 1));
-        if (!player.isBot) {
+        if (!player.isBot && !player.isRemote) {
           insertIdx = await showChoiceModal(
             `${card.id === "devilcat" ? "😈 YOU DREW DEVILCAT!" : "💣 YOU DREW AN EXPLODING KITTEN!"}`,
             `Your ${EK_CARDS[savedBy.id].name} saved you! Choose where to hide it in the Draw Pile:`,
@@ -896,7 +903,7 @@ export function startExplodingKittens({ onBackToMenu }) {
   async function pickTarget(actor, prompt, includeSelf = false) {
     const candidates = includeSelf ? alivePlayers() : alivePlayers().filter((p) => p !== actor);
     if (candidates.length === 0) return null;
-    if (actor.isBot) {
+    if (actor.isBot || actor.isRemote) {
       const opps = candidates.filter((p) => p !== actor);
       const pool = opps.length > 0 ? opps : candidates;
       return pool[Math.floor(Math.random() * pool.length)];
@@ -998,14 +1005,14 @@ export function startExplodingKittens({ onBackToMenu }) {
     } else if (card.id === "see_future_3" || card.id === "see_future_5") {
       const n = card.id === "see_future_5" ? 5 : 3;
       log(`🔮 ${actor.name} peeked at the top ${n} cards.`, "#d2a8ff");
-      if (!actor.isBot) {
+      if (!actor.isBot && !actor.isRemote) {
         const top = deck.slice(-n).reverse().map((c, i) => `${i + 1}. ${EK_CARDS[c.id].icon} ${EK_CARDS[c.id].name}`).join("  |  ");
         await showChoiceModal(`SEE THE FUTURE (${n}x)`, top || "Deck empty", [{ label: "Got it", value: true, primary: true }]);
       }
       renderTable();
     } else if (card.id === "alter_future_3" || card.id === "alter_future_now" || card.id === "share_future") {
       log(`✨ ${actor.name} altered the top 3 cards!`, "#a371f7");
-      if (!actor.isBot && deck.length > 0) {
+      if (!actor.isBot && !actor.isRemote && deck.length > 0) {
         const count = Math.min(3, deck.length);
         const topSlice = deck.splice(deck.length - count, count).reverse(); // [top, 2nd, 3rd]
         const rotated = await showChoiceModal(
@@ -1040,7 +1047,7 @@ export function startExplodingKittens({ onBackToMenu }) {
       if (deck.length > 0) {
         const topCard = deck.pop();
         let pos = Math.floor(Math.random() * (deck.length + 1));
-        if (!actor.isBot) {
+        if (!actor.isBot && !actor.isRemote) {
           pos = await showChoiceModal(
             `BURY: ${EK_CARDS[topCard.id].icon} ${EK_CARDS[topCard.id].name}`,
             "Choose where to bury this card:",
@@ -1165,7 +1172,7 @@ export function startExplodingKittens({ onBackToMenu }) {
       const target = await pickTarget(actor, "Favor: Choose who gives you a card");
       if (target && target.hand.length > 0) {
         let giftIdx = Math.floor(Math.random() * target.hand.length);
-        if (!target.isBot) {
+        if (!target.isBot && !target.isRemote) {
           giftIdx = await showChoiceModal(
             `🙏 ${actor.name.toUpperCase()} PLAYED FAVOR ON YOU!`,
             "Choose which card from your hand to give them:",
@@ -1305,7 +1312,7 @@ export function startExplodingKittens({ onBackToMenu }) {
   async function onDrawClick() {
     if (isRemoteClient) {
       if (clientSnapshot && !clientSnapshot.gameOver) {
-        sendRemoteAction({ kind: "draw", playerId: roomCtx.myId });
+        sendRemoteAction({ kind: "draw", playerId: roomCtx.myId, playerName: getPlayerProfile().username });
       }
       return;
     }

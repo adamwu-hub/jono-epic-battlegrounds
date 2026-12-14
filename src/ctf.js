@@ -1436,14 +1436,6 @@ export function startCaptureTheFlag({ onBackToMenu }) {
     }
 
     // Flags
-    for (const rp of ctfSync.getRemotePlayers()) {
-      if (rp.dead || typeof rp.x !== "number" || typeof rp.z !== "number") continue;
-      mctx.fillStyle = "#56d364";
-      mctx.beginPath();
-      mctx.arc(toMx(rp.x), toMz(rp.z), 3.2, 0, Math.PI * 2);
-      mctx.fill();
-    }
-
     for (const side of ["blue", "red"]) {
       const flag = flags[side];
       const enemySide = side === "blue" ? "red" : "blue";
