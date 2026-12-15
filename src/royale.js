@@ -488,7 +488,7 @@ export function startBattleRoyale({ onBackToMenu }) {
   {
     const vx = -1880;
     const vz = 1880;
-    const vy = getTerrainHeight(vx, vz);
+    const vy = getHeight(vx, vz);
     const vaultGrp = new THREE.Group();
     const bunker = new THREE.Mesh(
       new THREE.BoxGeometry(14, 7, 14),
@@ -1141,6 +1141,23 @@ export function startBattleRoyale({ onBackToMenu }) {
     window.removeEventListener("mouseup", onMouseUp);
     renderer.domElement.removeEventListener("contextmenu", onContextMenu);
     document.removeEventListener("pointerlockchange", onPointerLockChange);
+    window.removeEventListener("resize", onResize);
+    window.removeEventListener("eb-admin-cmd", onAdminCmd);
+    renderer.dispose();
+    container.classList.add("hidden");
+    container.innerHTML = "";
+    brHud.classList.add("hidden");
+    lobbyModal.classList.add("hidden");
+    mapModal.classList.add("hidden");
+    mapBtn.onclick = null;
+    mapCloseBtn.onclick = null;
+    dropBtn.onclick = null;
+    lobbyCancelBtn.onclick = null;
+    canvas2d.classList.remove("hidden");
+    if (!silent) onBackToMenu();
+  }
+  exitBtn.onclick = () => cleanup(false);
+
   const onAdminCmd = (ev) => {
     if (!isAdminAccount()) return;
     const cmd = ev.detail?.cmd;
@@ -1161,28 +1178,11 @@ export function startBattleRoyale({ onBackToMenu }) {
       bannerText = "⚡ ADMIN: MYTHIC LOADOUT!"; bannerTimer = 2.2;
     } else if (cmd === "/tp_secret") {
       player.inBus = false; player.gliding = false;
-      player.x = -1870; player.z = 1880; player.y = getTerrainHeight(-1870, 1880) + 10;
+      player.x = -1870; player.z = 1880; player.y = getHeight(-1870, 1880) + 10;
       bannerText = "⚡ TELEPORTED TO SECRET SKY VAULT!"; bannerTimer = 2.5;
     }
   };
   window.addEventListener("eb-admin-cmd", onAdminCmd);
-
-    window.removeEventListener("resize", onResize);
-    window.removeEventListener("eb-admin-cmd", onAdminCmd);
-    renderer.dispose();
-    container.classList.add("hidden");
-    container.innerHTML = "";
-    brHud.classList.add("hidden");
-    lobbyModal.classList.add("hidden");
-    mapModal.classList.add("hidden");
-    mapBtn.onclick = null;
-    mapCloseBtn.onclick = null;
-    dropBtn.onclick = null;
-    lobbyCancelBtn.onclick = null;
-    canvas2d.classList.remove("hidden");
-    if (!silent) onBackToMenu();
-  }
-  exitBtn.onclick = () => cleanup(false);
 
   function setMapOpen(open) {
     mapOpen = open;

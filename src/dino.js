@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 
 const DINO_SAVE_KEY = "eb_dino_save_v1";
 
@@ -321,6 +321,20 @@ export function startDino({ onBackToMenu }) {
   canvas.addEventListener("mousedown", onMouseDown);
   window.addEventListener("resize", onResize);
 
+  const onDinoAdminCmd = (ev) => {
+    if (!running || !isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/maxgold" || cmd === "/god") {
+      save.coins += 5000;
+      save.unlockedLevel = LEVELS.length;
+      save.ownedSkins = SKINS.map((s) => s.id);
+      for (const u of UPGRADE_DEFS) save.upgrades[u.key] = true;
+      writeSave(save);
+      renderMenu?.();
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onDinoAdminCmd);
+
   let cleanedUp = false;
   function cleanup(silent = false) {
     if (cleanedUp) return;
@@ -330,6 +344,7 @@ export function startDino({ onBackToMenu }) {
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("eb-admin-cmd", onDinoAdminCmd);
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");

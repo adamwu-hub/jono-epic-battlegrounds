@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 
 const PAC_SAVE_KEY = "eb_pacman_save_v1";
 
@@ -385,11 +385,24 @@ export function startPacMan({ onBackToMenu }) {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("resize", onResize);
 
+  const onPacAdminCmd = (ev) => {
+    if (!running || !isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/god" || cmd === "/heal") {
+      lives = Math.max(lives, 9);
+      pac.giantTimer = 15;
+      pac.feverTimer = 15;
+      showBanner("⚡ ADMIN: GIANT + FEVER + 9 LIVES!", 2.5);
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onPacAdminCmd);
+
   function cleanup() {
     running = false;
     pacSync.destroy();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("eb-admin-cmd", onPacAdminCmd);
     root.classList.add("hidden");
     root.innerHTML = "";
     if (canvas2d) canvas2d.classList.remove("hidden");

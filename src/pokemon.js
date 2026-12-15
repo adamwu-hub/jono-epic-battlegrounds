@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { getPlayerProfile, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { getPlayerProfile, createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 
 const WORLD_HALF = 2200; // 4400 x 4400 Greater Sydney, NSW 3D Open World
 const MAX_POKEMON_STORAGE = 300;
@@ -1572,6 +1572,24 @@ export function startPokemonChampionships({ onBackToMenu }) {
     renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
+  const onPkAdminCmd = (ev) => {
+    if (!isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/maxgold" || cmd === "/god") {
+      stardust += 50000;
+      party.forEach((m) => (m.curHp = m.maxHp));
+      showBanner("⚡ ADMIN: +50,000 Stardust & Full Heal!", "#f2cc60", 2.4);
+    } else if (cmd === "/heal") {
+      party.forEach((m) => (m.curHp = m.maxHp));
+      showBanner("⚡ ADMIN: Party Fully Healed!", "#56d364", 2.0);
+    } else if (cmd === "/tp_secret") {
+      trainer.x = 730;
+      trainer.z = 45;
+      showBanner("⚡ ADMIN: Teleported to Secret Sydney Harbour Egg!", "#f2cc60", 2.5);
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onPkAdminCmd);
+
   function cleanup() {
     savePokemonProgress();
     clearInterval(pkSaveInterval);
@@ -1585,6 +1603,7 @@ export function startPokemonChampionships({ onBackToMenu }) {
     window.removeEventListener("mousedown", onMouseDown);
     window.removeEventListener("mouseup", onMouseUp);
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("eb-admin-cmd", onPkAdminCmd);
     pkHud.classList.add("hidden");
     catchModal.classList.add("hidden");
     partyModal.classList.add("hidden");

@@ -1,6 +1,6 @@
 import { sfx } from "./audio.js";
 import { recordMaxStat } from "./leaderboard.js";
-import { getPartyMembers, getPlayerProfile, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { getPartyMembers, getPlayerProfile, createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 
 const RAIDEN_SAVE_KEY = "eb_raiden_save_v1";
 
@@ -1219,6 +1219,24 @@ export function startRaiden({ onBackToMenu }) {
     mouse.active = true;
   };
 
+  const onRdAdminCmd = (ev) => {
+    if (!isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/maxraiden" || cmd === "/god" || cmd === "/maxgold") {
+      save.credits += 9999;
+      save.maxLevel = Math.max(save.maxLevel || 1, 50);
+      save.unlockedWeapons = RD_WEAPONS.map((w) => w.id);
+      save.weaponId = "omega";
+      save.hullLv = 8; save.thrusterLv = 8; save.bombLv = 6; save.droneLv = 2;
+      if (player) { player.hp = player.maxHp; player.bombs = 9; }
+      persist();
+      renderHangar?.();
+    } else if (cmd === "/heal" && player) {
+      player.hp = player.maxHp;
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onRdAdminCmd);
+
   function cleanup() {
     if (animId) cancelAnimationFrame(animId);
     rdSync.destroy();
@@ -1226,6 +1244,7 @@ export function startRaiden({ onBackToMenu }) {
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("mousemove", onMouseMove);
     window.removeEventListener("resize", resize);
+    window.removeEventListener("eb-admin-cmd", onRdAdminCmd);
     rdHud.classList.add("hidden");
     bossHud.classList.add("hidden");
     hangarModal.classList.add("hidden");
