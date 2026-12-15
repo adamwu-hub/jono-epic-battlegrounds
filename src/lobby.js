@@ -850,6 +850,65 @@ export function initLobby(onPartyGameLaunch) {
         return "Epic Battlegrounds wishes you & your friends an awesome day!";
       },
     },
+    K4rtDr1ft: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(150);
+        setNameTag({ badge: "🏎️", gradient: "linear-gradient(90deg,#ff7b72,#f2cc60,#39c5cf)" });
+        spawnMenuConfetti(["🏎️", "🏁", "💨", "🪙"]);
+        return `Drift King Tag unlocked + 150 Dino Coins (Total: ${coins ?? 150})!`;
+      },
+    },
+    F0rtn1teW: {
+      oneTime: true,
+      run: () => {
+        const dust = addPokemonDust(300);
+        setNameTag({ badge: "🪂", gradient: "linear-gradient(90deg,#58a6ff,#39c5cf,#f2cc60)" });
+        spawnMenuConfetti(["🪂", "👑", "🏆", "✨"]);
+        return `Victory Royale Tag unlocked + 300 Pokémon Stardust (Total: ${dust ?? 450})!`;
+      },
+    },
+    Z0mb1eK1tty: {
+      oneTime: true,
+      run: () => {
+        const cr = addRaidenCredits(200);
+        setNameTag({ badge: "🧟", gradient: "linear-gradient(90deg,#56d364,#a371f7,#ff7b72)" });
+        spawnMenuConfetti(["🧟", "🐱", "💥", "✨"]);
+        return `Undead Kitty Tag unlocked + 200 Raiden Credits (Total: ${cr ?? 200})!`;
+      },
+    },
+    L3gend4ry: {
+      oneTime: true,
+      run: () => {
+        const coins = addDinoCoins(200);
+        const cr = addRaidenCredits(200);
+        setNameTag({ badge: "🏆", gradient: "linear-gradient(90deg,#ffe066,#ffa657,#ff5e7e)" });
+        spawnMenuConfetti(["🏆", "⭐", "💎", "🔥"]);
+        return `Living Legend Tag + 200 Coins (${coins ?? 200}) & 200 Credits (${cr ?? 200})!`;
+      },
+    },
+    G0ld3nDuck: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🦆", "✨", "💛", "🏆"]);
+        return "Golden Duckov blesses your aim!";
+      },
+    },
+    HypeTr4in: {
+      oneTime: false,
+      run: () => {
+        spawnMenuConfetti(["🚂", "🔥", "⚡", "🎉"]);
+        return "Choo choo! All aboard the Hype Train!";
+      },
+    },
+    "X9$kQ!2mZv": {
+      oneTime: true,
+      run: () => {
+        setNameTag({ badge: "💵", gradient: "linear-gradient(90deg,#56d364,#f2cc60,#39c5cf)" });
+        spawnMenuConfetti(["💵", "💰", "🪙", "🎉"]);
+        return "You've won $2!!";
+      },
+    },
   };
 
   function redeemSecretCode() {
