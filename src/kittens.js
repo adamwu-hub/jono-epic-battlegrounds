@@ -790,7 +790,7 @@ export function startExplodingKittens({ onBackToMenu }) {
     // Chainable Nopes: you can Nope a Nope ("YUP!") back and forth!
     const me = players[0];
     let nopeCount = 0;
-    let waitingOnPlayer = actor.isBot;
+    let waitingOnPlayer = actor !== me;
 
     while (true) {
       if (waitingOnPlayer) {
@@ -1454,21 +1454,59 @@ export function startExplodingKittens({ onBackToMenu }) {
     } else if (card.id === "hip_cat") {
       const target = await pickTarget(actor, "Hip-Cat: Play Rock-Paper-Scissors!");
       if (target) {
+        const takeFromDiscard = async (picker, count, modalTitle) => {
+          const taken = [];
+          for (let i = 0; i < count; i++) {
+            const validIndices = [];
+            for (let dIdx = 0; dIdx < discard.length; dIdx++) {
+              const cid = discard[dIdx];
+              if (cid !== "exploding_kitten" && cid !== "imploding_kitten" && cid !== "devilcat") {
+                validIndices.push(dIdx);
+              }
+            }
+            if (validIndices.length === 0) break;
+            let chosenDiscardIdx = validIndices[Math.floor(Math.random() * validIndices.length)];
+            if (!picker.isBot && !picker.isRemote) {
+              const seenIds = new Set();
+              const choices = [];
+              for (const dIdx of validIndices) {
+                const cid = discard[dIdx];
+                if (seenIds.has(cid)) continue;
+                seenIds.add(cid);
+                const defCard = EK_CARDS[cid];
+                if (defCard) choices.push({ label: `${defCard.icon} ${defCard.name}`, value: dIdx });
+              }
+              if (choices.length > 0) {
+                chosenDiscardIdx = await showChoiceModal(
+                  modalTitle,
+                  `Pick card ${i + 1}/${count} from the Discard Pile:`,
+                  choices
+                );
+              }
+            }
+            const [pickedId] = discard.splice(chosenDiscardIdx, 1);
+            if (pickedId) {
+              picker.hand.push({ id: pickedId, faceUp: false });
+              taken.push(EK_CARDS[pickedId]?.name || pickedId);
+            }
+          }
+          return taken;
+        };
+
         const rps = ["Rock", "Paper", "Scissors"];
         let myPick = rps[Math.floor(Math.random() * 3)];
         if (!actor.isBot && !actor.isRemote) {
           myPick = await showChoiceModal(
             `🕶️ HIP-CAT RPS vs ${target.name}!`,
-            "Tie: both take 1 from discard. Win/Lose: winner takes 2!",
+            "Tie: both choose 1 from discard. Win/Lose: winner chooses 2!",
             rps.map((v) => ({ label: v, value: v, primary: v === "Rock" }))
           );
         }
         const oppPick = rps[Math.floor(Math.random() * 3)];
-        const nonThreatDiscard = discard.filter((id) => id !== "exploding_kitten" && id !== "imploding_kitten" && id !== "devilcat");
         const takeCount = 2 * mult;
         if (myPick === oppPick) {
-          for (let i = 0; i < mult && nonThreatDiscard.length > 0; i++) actor.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
-          for (let i = 0; i < mult && nonThreatDiscard.length > 0; i++) target.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
+          await takeFromDiscard(actor, mult, `🕶️ HIP-CAT TIE! (${actor.name})`);
+          await takeFromDiscard(target, mult, `🕶️ HIP-CAT TIE! (${target.name})`);
           log(`🕶️ Hip-Cat TIE (${myPick} vs ${oppPick})! Both took ${mult} from discard!`, "#39c5cf");
         } else {
           const actorWon =
@@ -1476,10 +1514,8 @@ export function startExplodingKittens({ onBackToMenu }) {
             (myPick === "Paper" && oppPick === "Rock") ||
             (myPick === "Scissors" && oppPick === "Paper");
           const winner = actorWon ? actor : target;
-          for (let i = 0; i < takeCount && nonThreatDiscard.length > 0; i++) {
-            winner.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
-          }
-          log(`🕶️ Hip-Cat: ${myPick} vs ${oppPick} — ${winner.name} won & took ${takeCount} from discard!`, "#39c5cf");
+          const got = await takeFromDiscard(winner, takeCount, `🕶️ HIP-CAT WINNER: ${winner.name.toUpperCase()}!`);
+          log(`🕶️ Hip-Cat: ${myPick} vs ${oppPick} — ${winner.name} won & took ${got.length} from discard!`, "#39c5cf");
         }
       }
       renderTable();
