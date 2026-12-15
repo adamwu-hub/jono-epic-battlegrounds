@@ -318,7 +318,11 @@ export function startTownscaper({ onBackToMenu }) {
           grp.add(post);
         }
         // Moored Sailboat if adjacent to open water
-        if (nH === 0 || sH === 0 || wH === 0 || eH === 0) {
+        const nEmpty = !hasBlock(gx, 0, gz - 1);
+        const sEmpty = !hasBlock(gx, 0, gz + 1);
+        const wEmpty = !hasBlock(gx - 1, 0, gz);
+        const eEmpty = !hasBlock(gx + 1, 0, gz);
+        if (nEmpty || sEmpty || wEmpty || eEmpty) {
           const boat = new THREE.Group();
           const hull = new THREE.Mesh(
             new THREE.BoxGeometry(1.1, 0.45, 2.2),
@@ -335,8 +339,8 @@ export function startTownscaper({ onBackToMenu }) {
           );
           sail.position.set(0, 1.3, 0.15);
           boat.add(hull, mast, sail);
-          const offX = eH === 0 ? 3.2 : wH === 0 ? -3.2 : 0;
-          const offZ = sH === 0 ? 3.2 : nH === 0 ? -3.2 : 0;
+          const offX = eEmpty ? 3.2 : wEmpty ? -3.2 : 0;
+          const offZ = sEmpty ? 3.2 : nEmpty ? -3.2 : 0;
           boat.position.set(offX, 0.15, offZ);
           grp.add(boat);
           animatedProps.push({ type: "boat", mesh: boat, baseY: 0.15, phase: gx + gz });
