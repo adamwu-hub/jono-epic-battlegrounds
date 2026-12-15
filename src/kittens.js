@@ -67,14 +67,15 @@ export const EK_RECIPES = [
   },
   {
     id: "ddss_deck",
-    name: "DDSS Deck (Custom Legends)",
-    desc: "Voldecat, Harry Catter, Please, Hackercat, Cat Lover, Unnopable & Infinite Nope + Robin Hood, Twins, Battle Hamster, Hip-Cat, Hip-Bat, Amateur Archeology, Creepy Peeky & Plus Plus!",
+    name: "DDSS Deck (Original + 1 of Each Special)",
+    desc: "Original Edition deck + 1 of every DDSS special card (Voldecat, Harry Catter, Please, Hackercat, Cat Lover, Unnopable & Infinite Nope, Robin Hood, Twins, Battle Hamster, Hip-Cat, Hip-Bat, Amateur Archeology, Creepy Peeky, Plus Plus).",
     cards: {
-      voldecat: 2, harry_catter: 2, please: 2, hackercat: 2, cat_lover: 2,
-      unnopable_nope: 2, infinite_nope: 1, robin_hood: 2, twins: 2,
-      battle_hamster: 2, hip_cat: 2, hip_bat: 2, amateur_archeology: 2,
-      creepy_peeky: 2, plus_plus: 3, nope: 3, attack: 3, skip: 3,
-      shuffle: 2, see_future_3: 3, feral_cat: 3, tacocat: 3, beard_cat: 3,
+      attack: 4, skip: 4, favor: 4, shuffle: 4, see_future_3: 5, nope: 5,
+      beard_cat: 4, potato_cat: 4, cattermelon: 4, rainbow_cat: 4, tacocat: 4,
+      voldecat: 1, harry_catter: 1, please: 1, hackercat: 1, cat_lover: 1,
+      unnopable_nope: 1, infinite_nope: 1, robin_hood: 1, twins: 1,
+      battle_hamster: 1, hip_cat: 1, hip_bat: 1, amateur_archeology: 1,
+      creepy_peeky: 1, plus_plus: 1,
     },
   },
   {
@@ -1602,23 +1603,25 @@ export function startExplodingKittens({ onBackToMenu }) {
           log(`${target.name} has no cards to steal!`, "#8b949e");
         }
       } else {
-        // 3-of-a-kind: Name any card to steal!
+        // 3-of-a-kind: Name any card in the whole deck to steal (wasted if they don't have it)!
         const nameChoices = Object.values(EK_CARDS)
-          .filter((d) => d.id !== "exploding_kitten" && d.id !== "imploding_kitten")
+          .filter((d) => d.id !== "exploding_kitten" && d.id !== "imploding_kitten" && d.id !== "devilcat")
           .map((d) => ({ label: `${d.icon} ${d.name}`, value: d.id }));
-        const wantedId = await showChoiceModal(
-          "TRIPLE COMBO: NAME A CARD!",
-          `Ask ${target.name} for any card:`,
-          nameChoices
-        );
-        const foundIdx = target.hand.findIndex((c) => c.id === wantedId);
-        if (foundIdx !== -1) {
-          const stolen = target.hand.splice(foundIdx, 1)[0];
-          me.hand.push(stolen);
-          log(`🌟 ${me.name} TRIPLED ${target.name} and stole ${EK_CARDS[wantedId].name}!`, "#56d364");
-          sfx.levelUp();
-        } else {
-          log(`${target.name} didn't have ${EK_CARDS[wantedId].name}.`, "#8b949e");
+        for (let k = 0; k < mult; k++) {
+          const wantedId = await showChoiceModal(
+            `TRIPLE COMBO: NAME A CARD! (${k + 1}/${mult})`,
+            `Ask ${target.name} for ANY card in the whole deck (if they don't have it, it's wasted!):`,
+            nameChoices
+          );
+          const foundIdx = target.hand.findIndex((c) => c.id === wantedId);
+          if (foundIdx !== -1) {
+            const stolen = target.hand.splice(foundIdx, 1)[0];
+            me.hand.push(stolen);
+            log(`🌟 ${me.name} TRIPLED ${target.name} and stole ${EK_CARDS[wantedId].name}!`, "#56d364");
+            sfx.levelUp();
+          } else {
+            log(`💨 ${target.name} didn't have ${EK_CARDS[wantedId].name} — Triple wasted!`, "#8b949e");
+          }
         }
       }
     } finally {
