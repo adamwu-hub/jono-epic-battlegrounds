@@ -640,6 +640,18 @@ export function initLobby(onPartyGameLaunch) {
         return `VIP GIFT! Raiden Lv.${newLv || "?"} (+3 Lvls, +600 CR), +800 ✨Dust, +400 🪙Coins & Royal Sakura Tag!`;
       },
     },
+    "1uca51S83tt3r": {
+      oneTime: true,
+      run: () => {
+        const newLv = skipRaidenLevel(2);
+        addRaidenCredits(450);
+        addPokemonDust(650);
+        addDinoCoins(300);
+        setNameTag({ badge: "🔥", gradient: "linear-gradient(90deg,#56d364,#39c5cf,#f2cc60)" });
+        spawnMenuConfetti(["🔥", "🚀", "💎", "✨"]);
+        return `EPIC GIFT! Raiden Lv.${newLv || "?"} (+2 Lvls, +450 CR), +650 ✨Dust, +300 🪙Coins & Emerald Flame Tag!`;
+      },
+    },
     B3stFr13nd: {
       oneTime: true,
       run: () => {
