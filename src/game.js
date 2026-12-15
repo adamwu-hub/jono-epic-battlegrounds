@@ -507,8 +507,9 @@ function enterZone(zoneId, vaultIndex = 0) {
     savedArea7World = null;
     state = "ek";
     startScreen.classList.add("hidden");
-    startExplodingKittens({
+    activeMiniCleanup = startExplodingKittens({
       onBackToMenu: () => {
+        activeMiniCleanup = null;
         state = "start";
         renderStartLeaderboard();
         initLobby((gameId) => enterZone(gameId));

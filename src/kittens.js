@@ -666,8 +666,16 @@ export function startExplodingKittens({ onBackToMenu }) {
         const def = EK_CARDS[c.id];
         const btn = document.createElement("button");
         btn.className = "ek-fan-card";
-        btn.style.cssText = `min-width:112px;max-width:112px;height:148px;border-radius:10px;border:2px solid ${def.color};background:rgba(15,20,30,0.95);color:#e6edf3;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;text-align:center;`;
-        btn.innerHTML = `<span style="font-size:26px;">${def.icon}</span><strong style="font-size:11px;color:${def.color};">${def.name}</strong><span style="font-size:9px;color:#8b949e;line-height:1.2;">${def.desc.slice(0, 48)}</span>`;
+        btn.style.cssText = `min-width:118px;max-width:118px;height:158px;border-radius:12px;border:2px solid ${def.color};background:linear-gradient(160deg,rgba(26,32,44,0.98),rgba(13,17,23,0.98));box-shadow:0 8px 18px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.08);color:#e6edf3;padding:7px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;text-align:center;`;
+        btn.innerHTML = `
+          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;font-size:10px;opacity:0.9;">
+            <span>${def.icon}</span>
+            <span style="font-size:8px;font-weight:800;letter-spacing:0.5px;color:${def.color};">${def.isCat ? "CAT" : def.unNopable ? "NO-NOPE" : "ACTION"}</span>
+          </div>
+          <span style="font-size:30px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.6));">${def.icon}</span>
+          <strong style="font-size:11px;color:${def.color};line-height:1.15;">${def.name}</strong>
+          <span style="font-size:9px;color:#9ca3af;line-height:1.2;">${def.desc.slice(0, 48)}${def.desc.length > 48 ? "..." : ""}</span>
+        `;
         btn.onclick = () => {
           if (isMyTurn) sendRemoteAction({ kind: "play", playerId: roomCtx.myId, playerName: getPlayerProfile().username, cardIdx: idx });
         };
@@ -694,15 +702,18 @@ export function startExplodingKittens({ onBackToMenu }) {
     players.slice(1).forEach((bot) => {
       const isCur = players[currentIdx] === bot && !gameOver;
       const box = document.createElement("div");
-      box.style.cssText = `background:rgba(255,255,255,0.05);border:2px solid ${!bot.alive ? "#30363d" : isCur ? "#ffa657" : "rgba(255,255,255,0.14)"};border-radius:12px;padding:10px 14px;min-width:150px;opacity:${bot.alive ? "1" : "0.45"};`;
+      const miniBacks = Array.from({ length: Math.min(5, bot.hand.length) }, (_, i) =>
+        `<span style="display:inline-block;width:12px;height:17px;border-radius:3px;background:linear-gradient(135deg,#b91c1c,#111827);border:1px solid #f87171;margin-left:${i === 0 ? 0 : -5}px;box-shadow:0 1px 3px rgba(0,0,0,0.5);"></span>`
+      ).join("");
+      box.style.cssText = `background:linear-gradient(160deg,rgba(22,27,34,0.92),rgba(13,17,23,0.92));border:2px solid ${!bot.alive ? "#30363d" : isCur ? "#ffa657" : "rgba(255,255,255,0.14)"};box-shadow:${isCur ? "0 0 16px rgba(255,166,87,0.35)" : "0 4px 12px rgba(0,0,0,0.35)"};border-radius:12px;padding:10px 14px;min-width:160px;opacity:${bot.alive ? "1" : "0.45"};`;
       const markedNames = bot.marked.map((id) => EK_CARDS[id]?.name || id).join(", ");
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="color:${bot.alive ? "#e6edf3" : "#ff7b72"};">${bot.name} ${!bot.alive ? "💀" : ""}</strong>
-          <span style="font-size:12px;color:#ffa657;">🃏 ${bot.hand.length}</span>
+          <strong style="color:${bot.alive ? "#e6edf3" : "#ff7b72"};">${bot.name} ${!bot.alive ? "💥" : isCur ? "▶" : ""}</strong>
+          <span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#ffa657;"><span>${miniBacks}</span><strong>${bot.hand.length}</strong></span>
         </div>
-        <div style="font-size:10px;color:#79c0ff;">NickName: ${bot.nickname || bot.name}</div>
-        ${markedNames ? `<div style="font-size:10px;color:#f2cc60;margin-top:4px;">Marked: ${markedNames}</div>` : ""}
+        <div style="font-size:10px;color:#79c0ff;">NickName: ${bot.nickname || bot.name}${bot.hipBatTurns > 0 ? ` • 🦇${bot.hipBatTurns}` : ""}</div>
+        ${markedNames ? `<div style="font-size:10px;color:#f2cc60;margin-top:4px;">🏷️ Marked: ${markedNames}</div>` : ""}
       `;
       opponentsEl.appendChild(box);
     });
@@ -717,7 +728,9 @@ export function startExplodingKittens({ onBackToMenu }) {
 
     if (discard.length > 0) {
       const topDisc = EK_CARDS[discard[discard.length - 1]];
-      discardPileEl.innerHTML = `<span style="font-size:32px;">${topDisc.icon}</span><strong style="color:${topDisc.color};margin-top:6px;">${topDisc.name}</strong><span style="font-size:10px;margin-top:4px;">${discard.length} in discard</span>`;
+      discardPileEl.style.borderColor = topDisc.color;
+      discardPileEl.style.boxShadow = "3px 3px 0 rgba(255,255,255,0.08), 6px 6px 0 rgba(255,255,255,0.05), 0 10px 22px rgba(0,0,0,0.5)";
+      discardPileEl.innerHTML = `<span style="font-size:34px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.6));">${topDisc.icon}</span><strong style="color:${topDisc.color};margin-top:6px;font-size:12px;">${topDisc.name}</strong><span style="font-size:10px;margin-top:4px;color:#8b949e;">${discard.length} in discard</span>`;
     } else {
       discardPileEl.innerHTML = `<span>DISCARD PILE</span>`;
     }
@@ -737,7 +750,7 @@ export function startExplodingKittens({ onBackToMenu }) {
       if (showBar) {
         const count = selectedIndices.size;
         playSelectedBtn.textContent =
-          count === 1 ? "PLAY SELECTED (1)" : count === 2 ? "PLAY PAIR (STEAL RANDOM)" : "PLAY TRIPLE (NAME A CARD!)";
+          count === 1 ? "PLAY SELECTED (1)" : count === 2 ? "PLAY PAIR (PICK CARD!)" : "PLAY TRIPLE (NAME A CARD!)";
       }
     }
 
@@ -752,11 +765,15 @@ export function startExplodingKittens({ onBackToMenu }) {
       const isSel = selectedIndices.has(idx);
       const btn = document.createElement("button");
       btn.className = "ek-fan-card" + (isSel ? " selected" : "");
-      btn.style.cssText = `min-width:112px;max-width:112px;height:148px;border-radius:10px;border:2px solid ${def.color};background:rgba(15,20,30,0.95);color:#e6edf3;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;text-align:center;transform:rotate(${angle}deg) translateY(${dropY}px);z-index:${idx + 1};`;
+      btn.style.cssText = `min-width:118px;max-width:118px;height:158px;border-radius:12px;border:2px solid ${def.color};background:linear-gradient(160deg,rgba(26,32,44,0.98),rgba(13,17,23,0.98));box-shadow:0 8px 18px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.08);color:#e6edf3;padding:7px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;text-align:center;transform:rotate(${angle}deg) translateY(${dropY}px);z-index:${idx + 1};`;
       btn.innerHTML = `
-        <span style="font-size:26px;">${def.icon}</span>
-        <strong style="font-size:11px;color:${def.color};">${def.name}</strong>
-        <span style="font-size:9px;color:#8b949e;line-height:1.2;">${def.desc.slice(0, 48)}${def.desc.length > 48 ? "..." : ""}</span>
+        <div style="width:100%;display:flex;justify-content:space-between;align-items:center;font-size:10px;opacity:0.9;">
+          <span>${def.icon}</span>
+          <span style="font-size:8px;font-weight:800;letter-spacing:0.5px;color:${def.color};">${def.isCat ? "CAT" : def.unNopable ? "NO-NOPE" : "ACTION"}</span>
+        </div>
+        <span style="font-size:30px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.6));">${def.icon}</span>
+        <strong style="font-size:11px;color:${def.color};line-height:1.15;">${def.name}</strong>
+        <span style="font-size:9px;color:#9ca3af;line-height:1.2;">${def.desc.slice(0, 48)}${def.desc.length > 48 ? "..." : ""}</span>
       `;
       btn.onclick = () => onPlayerCardClick(idx);
       handEl.appendChild(btn);
@@ -1744,6 +1761,12 @@ export function startExplodingKittens({ onBackToMenu }) {
         const data = await res.json();
         if (isRemoteClient && data.room && data.room.state) {
           clientSnapshot = data.room.state;
+          const gm = document.getElementById("guest-party-modal");
+          if (gm) gm.classList.add("hidden");
+          const ss = document.getElementById("start-screen");
+          if (ss) ss.classList.add("hidden");
+          setupModal.classList.add("hidden");
+          gameScreen.classList.remove("hidden");
           renderTable();
         } else if (roomCtx.isHost && data.room && data.room.actions) {
           for (const act of data.room.actions) {
@@ -1757,6 +1780,8 @@ export function startExplodingKittens({ onBackToMenu }) {
   }
 
   if (isRemoteClient) {
+    const gm = document.getElementById("guest-party-modal");
+    if (gm) gm.classList.add("hidden");
     setupModal.classList.add("hidden");
     gameScreen.classList.remove("hidden");
     turnBadgeEl.textContent = "WAITING FOR HOST TO DEAL...";
@@ -1764,4 +1789,5 @@ export function startExplodingKittens({ onBackToMenu }) {
     renderSetup();
     setupModal.classList.remove("hidden");
   }
+  return cleanup;
 }

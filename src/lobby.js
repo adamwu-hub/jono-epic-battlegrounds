@@ -912,11 +912,21 @@ export function initLobby(onPartyGameLaunch) {
     return gm;
   }
 
+  function isAnyGameScreenVisible() {
+    const ids = ["ek-game-screen", "ek-setup-modal", "gd-root", "kart-root", "dino-root", "among-root", "pac-root", "td-root", "town-root", "tycoon-root"];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains("hidden");
+    });
+  }
+
   function renderGuestPartyModal() {
     if (!joinedRoom) return;
     const gm = getOrCreateGuestModal();
-    if (!joinedRoom.launchedGame) {
+    if (!joinedRoom.launchedGame && !isAnyGameScreenVisible()) {
       gm.classList.remove("hidden");
+    } else {
+      gm.classList.add("hidden");
     }
     gm.querySelector("#gp-title").textContent = `👑 IN ${joinedRoom.hostName.toUpperCase()}'S PARTY`;
     gm.querySelector("#gp-host-screen").textContent = joinedRoom.hostPreview || "Browsing Game Menu...";
@@ -1027,7 +1037,7 @@ export function initLobby(onPartyGameLaunch) {
           if (rData.room && rData.room.game) {
             const launchKey = rData.room.launchId || rData.room.game;
             launchGuestIntoGame(rData.room.game, launchKey);
-          } else if (rData.room && !rData.room.game) {
+          } else if (rData.room && rData.room.game === null && !isAnyGameScreenVisible()) {
             joinedRoom.launchedGame = null;
             joinedRoom.lastLaunchId = null;
           }
