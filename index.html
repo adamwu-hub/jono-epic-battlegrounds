@@ -772,12 +772,49 @@
     </div>
   </div>
 
+  <!-- Avatar Customizer & Accessory Shop Modal -->
+  <div id="avatar-modal" class="overlay hidden" style="z-index:34;">
+    <div class="panel" style="max-width:740px;width:95%;text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;color:#79c0ff;">🧥 AVATAR &amp; ACCESSORY SHOP</h2>
+          <div style="font-size:11px;color:#8b949e;">Earn 🪙 Epic Coins from playing time, secret codes, wins &amp; achievements!</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <strong id="avatar-coins-val" style="color:#f2cc60;font-size:15px;">🪙 120</strong>
+          <button id="avatar-close-btn" type="button" class="secondary-btn" style="margin:0;padding:5px 12px;">Close</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start;">
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:10px;text-align:center;">
+          <canvas id="avatar-preview-canvas" width="168" height="190" style="border-radius:10px;display:block;margin:0 auto;"></canvas>
+          <div style="font-size:11px;color:#79c0ff;margin-top:6px;">Your Live Look</div>
+        </div>
+        <div>
+          <div id="avatar-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" data-avtab="head" class="tab-btn active">👑 Head</button>
+            <button type="button" data-avtab="outfit" class="tab-btn">👕 Outfit</button>
+            <button type="button" data-avtab="face" class="tab-btn">😎 Face</button>
+            <button type="button" data-avtab="pet" class="tab-btn">🦆 Back / Pet</button>
+            <button type="button" data-avtab="skin" class="tab-btn">🎨 Skin</button>
+            <button type="button" data-avtab="achievements" class="tab-btn">🏆 Achievements</button>
+          </div>
+          <div id="avatar-items-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:280px;overflow-y:auto;padding-right:4px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Start Screen -->
   <div id="start-screen" class="overlay hidden">
     <div class="panel" style="max-width:940px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px 12px;">
         <span id="start-profile-banner" style="font-size:12px;color:#79c0ff;font-weight:700;">Playing as Player (NickName: Player) • Singleplayer</span>
-        <button id="start-open-party-btn" class="mini-btn" style="border-color:#58a6ff;color:#79c0ff;">Profile / Host Party</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="start-coins-badge" style="font-size:12px;font-weight:800;color:#f2cc60;background:rgba(242,204,96,0.12);border:1px solid rgba(242,204,96,0.35);border-radius:999px;padding:3px 9px;">🪙 120</span>
+          <button id="start-avatar-btn" class="mini-btn" style="border-color:#d2a8ff;color:#d2a8ff;">🧥 Avatar &amp; Shop</button>
+          <button id="start-open-party-btn" class="mini-btn" style="border-color:#58a6ff;color:#79c0ff;">Profile / Host Party</button>
+        </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;background:rgba(242,204,96,0.06);border:1px solid rgba(242,204,96,0.25);border-radius:10px;padding:6px 12px;">
         <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px;">

@@ -15,6 +15,7 @@ import { startPacMan } from "./pacman.js";
 import { startTowerDefense } from "./td.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
 import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
+import { initAvatarStudio } from "./avatar.js";
 let catovSync = null;
 let activeMiniCleanup = null;
 import {
@@ -209,6 +210,7 @@ let slowMoTimer = 0;
 let cutscene = null;
 renderStartLeaderboard();
 initLobby((gameId) => enterZone(gameId));
+initAvatarStudio();
 
 function getHour() {
   return (timeOfDay * 24) % 24;
@@ -3205,6 +3207,7 @@ function backToMainMenuFromCatov() {
   cutsceneOverlay.classList.add("hidden");
   renderStartLeaderboard();
   initLobby((gameId) => enterZone(gameId));
+initAvatarStudio();
   notifyPartyMenu();
   startScreen.classList.remove("hidden");
 }

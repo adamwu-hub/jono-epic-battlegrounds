@@ -1,4 +1,5 @@
 import { isWkyAdmin } from "./lobby.js";
+import { addEpicCoins } from "./avatar.js";
 
 const LB_KEY = "eb_leaderboard_v1";
 
@@ -60,6 +61,7 @@ export function incrementStat(key, amount = 1) {
   const lb = loadLeaderboard();
   lb[key] = (lb[key] || 0) + amount;
   saveLeaderboard(lb);
+  addEpicCoins(75);
   return lb;
 }
 

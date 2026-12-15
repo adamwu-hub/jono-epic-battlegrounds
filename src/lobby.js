@@ -1,4 +1,5 @@
 import { renderStartLeaderboard } from "./leaderboard.js";
+import { addEpicCoins, getEpicCoins } from "./avatar.js";
 
 const PROFILE_KEY = "eb_player_profile_v1";
 const ACCOUNTS_KEY = "eb_accounts_v1";
@@ -495,6 +496,8 @@ export function initLobby(onPartyGameLaunch) {
     localStorage.setItem("eb_ek_username_v1", profile.username);
     sendHeartbeat();
     renderStartLeaderboard();
+    const cb = document.getElementById("start-coins-badge");
+    if (cb) cb.textContent = `🪙 ${getEpicCoins()}`;
     if (typeof syncAdminPanel === "function") syncAdminPanel();
     return true;
   }
@@ -938,6 +941,11 @@ export function initLobby(onPartyGameLaunch) {
     if (entry.oneTime) {
       redeemed.push(code);
       try { localStorage.setItem(CODES_REDEEMED_KEY, JSON.stringify(redeemed)); } catch {}
+      const bonus =
+        (code === "YunleOB3tt3r" || code === "K1m1WT00G00D" || code === "W1111amLW1nN1ce") ? 250 :
+        code === "1uca51S83tt3r" ? 175 :
+        code === "X9$kQ!2mZv" ? 200 : 60;
+      addEpicCoins(bonus);
     }
     codeInputEl.value = "";
     codeMsgEl.style.color = "#56d364";
