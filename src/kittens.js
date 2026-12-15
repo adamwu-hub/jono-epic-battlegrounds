@@ -40,6 +40,21 @@ export const EK_CARDS = {
   cattermelon: { id: "cattermelon", name: "Cattermelon", icon: "🍉", color: "#c9d1d9", isCat: true, desc: "Cat Card: Play 2 matching Cats to steal a random card." },
   rainbow_cat: { id: "rainbow_cat", name: "Rainbow Cat", icon: "🌈", color: "#c9d1d9", isCat: true, desc: "Cat Card: Play 2 matching Cats to steal a random card." },
   tacocat: { id: "tacocat", name: "Tacocat", icon: "🌮", color: "#c9d1d9", isCat: true, desc: "Cat Card: Play 2 matching Cats to steal a random card." },
+  voldecat: { id: "voldecat", name: "Voldecat", icon: "🧙‍♂️", color: "#a371f7", unNopable: true, desc: "Ban/curse any card type so nobody can use it! (Can't Nope; only Harry Catter stops it)" },
+  harry_catter: { id: "harry_catter", name: "Harry Catter", icon: "⚡", color: "#f2cc60", unNopable: true, desc: "The ONLY card that stops Voldecat! Lifts all Voldecat curses. (Can't Nope)" },
+  please: { id: "please", name: "Please", icon: "🥹", color: "#79c0ff", unNopable: true, desc: "Choose ANY card you want from the catalog and add it to your hand! (Can't Nope)" },
+  hackercat: { id: "hackercat", name: "Hackercat", icon: "💻", color: "#39c5cf", desc: "Godcat + Devilcat combined (no Armageddon needed): Defuses OR steals 1 card & plants a Devilcat in top 4!" },
+  cat_lover: { id: "cat_lover", name: "Cat Lover", icon: "😻", color: "#ff7eb3", desc: "Steals ALL Cat cards from every opponent's hand! (Can be Noped)" },
+  unnopable_nope: { id: "unnopable_nope", name: "Unnopable Nope", icon: "🛑", color: "#ff5e7e", unNopable: true, desc: "Cancels any action card (or Nope) and CANNOT be Noped back!" },
+  infinite_nope: { id: "infinite_nope", name: "Infinite Nope", icon: "♾️", color: "#d2a8ff", desc: "A Nope card that NEVER runs out of charges — stays in your hand forever!" },
+  robin_hood: { id: "robin_hood", name: "Robin Hood", icon: "🏹", color: "#56d364", desc: "Collects all players' hands and redistributes the cards!" },
+  twins: { id: "twins", name: "The Twins", icon: "👯", color: "#ffa657", desc: "All other players must look through their hands and give you any pairs!" },
+  battle_hamster: { id: "battle_hamster", name: "Battle Hamster", icon: "🐹", color: "#ff7b72", desc: "Choose a player — they must discard their hand down to 1 card!" },
+  hip_cat: { id: "hip_cat", name: "Hip-Cat", icon: "🕶️", color: "#39c5cf", desc: "Play Rock-Paper-Scissors with a player! Tie: both take 1 from discard. Win/Lose: winner takes 2!" },
+  hip_bat: { id: "hip_bat", name: "Hip-Bat", icon: "🦇", color: "#a371f7", desc: "Curse an opponent for 3 rounds — they discard 1 card at the start of each turn!" },
+  amateur_archeology: { id: "amateur_archeology", name: "Amateur Archeology", icon: "🏺", color: "#e9c46a", desc: "Choose any card from the discard pile and shuffle it into the draw pile!" },
+  creepy_peeky: { id: "creepy_peeky", name: "Creepy Peeky", icon: "👀", color: "#d2a8ff", desc: "Secretly peek at an opponent's hand & the top card of the deck! (Can be Noped)" },
+  plus_plus: { id: "plus_plus", name: "Plus Plus", icon: "➕", color: "#58a6ff", desc: "Play before another card — increases any number on your next card this turn by +1!" },
 };
 
 export const EK_RECIPES = [
@@ -49,6 +64,18 @@ export const EK_RECIPES = [
     desc: "Exclusive Deck Builder: Choose exact counts for every card in your starting deck!",
     isCustom: true,
     cards: { nope: 5, attack: 4, skip: 4, favor: 4, shuffle: 4, see_future_3: 5, feral_cat: 4, tacocat: 4, beard_cat: 4 },
+  },
+  {
+    id: "ddss_deck",
+    name: "DDSS Deck (Custom Legends)",
+    desc: "Voldecat, Harry Catter, Please, Hackercat, Cat Lover, Unnopable & Infinite Nope + Robin Hood, Twins, Battle Hamster, Hip-Cat, Hip-Bat, Amateur Archeology, Creepy Peeky & Plus Plus!",
+    cards: {
+      voldecat: 2, harry_catter: 2, please: 2, hackercat: 2, cat_lover: 2,
+      unnopable_nope: 2, infinite_nope: 1, robin_hood: 2, twins: 2,
+      battle_hamster: 2, hip_cat: 2, hip_bat: 2, amateur_archeology: 2,
+      creepy_peeky: 2, plus_plus: 3, nope: 3, attack: 3, skip: 3,
+      shuffle: 2, see_future_3: 3, feral_cat: 3, tacocat: 3, beard_cat: 3,
+    },
   },
   {
     id: "original_edition",
@@ -279,6 +306,8 @@ export function startExplodingKittens({ onBackToMenu }) {
   let busy = false;
   let botTimer = null;
   let selectedIndices = new Set();
+  let bannedCardIds = new Set();
+  let plusPlusBonus = 0;
   const customDeckCounts = {
     nope: 5, attack: 4, targeted_attack: 2, skip: 4, super_skip: 1, favor: 4,
     shuffle: 4, see_future_3: 5, alter_future_3: 2, reverse: 3, draw_bottom: 3,
@@ -489,6 +518,8 @@ export function startExplodingKittens({ onBackToMenu }) {
       for (const c of basePool) pool.push({ ...c });
     }
     selectedIndices.clear();
+    bannedCardIds.clear();
+    plusPlusBonus = 0;
     shuffle(pool);
 
     // Deal 7 cards + 1 Defuse (or Zombie Kitten in Zombie Kittens Edition) to each player
@@ -732,7 +763,12 @@ export function startExplodingKittens({ onBackToMenu }) {
     });
   }
 
-  async function checkNope(actor, actionName) {
+  function isNopeCard(id) {
+    return id === "nope" || id === "unnopable_nope" || id === "infinite_nope";
+  }
+
+  async function checkNope(actor, actionName, unNopable = false) {
+    if (unNopable) return false;
     // Chainable Nopes: you can Nope a Nope ("YUP!") back and forth!
     const me = players[0];
     let nopeCount = 0;
@@ -740,7 +776,8 @@ export function startExplodingKittens({ onBackToMenu }) {
 
     while (true) {
       if (waitingOnPlayer) {
-        if (!me.alive || !me.hand.some((c) => c.id === "nope")) break;
+        const myNopes = me.hand.filter((c) => isNopeCard(c.id));
+        if (!me.alive || myNopes.length === 0) break;
         const promptTitle =
           nopeCount === 0
             ? `${actor.name} played ${actionName}!`
@@ -749,35 +786,58 @@ export function startExplodingKittens({ onBackToMenu }) {
           nopeCount % 2 === 0
             ? "Play NOPE to cancel it?"
             : "Play NOPE on their NOPE to make it happen (YUP!)?";
-        const wantNope = await showChoiceModal(promptTitle, promptSub, [
-          { label: nopeCount % 2 === 0 ? "🚫 Play NOPE!" : "🚫 NOPE THE NOPE (YUP!)", value: true, primary: true },
-          { label: "Pass", value: false },
-        ]);
-        if (!wantNope) break;
-        const nIdx = me.hand.findIndex((c) => c.id === "nope");
-        me.hand.splice(nIdx, 1);
-        discard.push("nope");
+        const choices = [];
+        if (me.hand.some((c) => c.id === "unnopable_nope")) {
+          choices.push({ label: "🛑 Unnopable Nope!", value: "unnopable_nope", primary: true });
+        }
+        if (me.hand.some((c) => c.id === "infinite_nope")) {
+          choices.push({ label: "♾️ Infinite Nope (Free!)", value: "infinite_nope", primary: !choices.length });
+        }
+        if (me.hand.some((c) => c.id === "nope")) {
+          choices.push({ label: nopeCount % 2 === 0 ? "🚫 Play NOPE!" : "🚫 NOPE THE NOPE (YUP!)", value: "nope", primary: !choices.length });
+        }
+        choices.push({ label: "Pass", value: null });
+        const chosenNope = await showChoiceModal(promptTitle, promptSub, choices);
+        if (!chosenNope) break;
+        if (chosenNope !== "infinite_nope") {
+          const nIdx = me.hand.findIndex((c) => c.id === chosenNope);
+          me.hand.splice(nIdx, 1);
+          discard.push(chosenNope);
+        }
         nopeCount++;
-        const label = nopeCount % 2 === 1 ? "NOPE!" : "YUP! (NOPE)";
+        const label = chosenNope === "unnopable_nope"
+          ? "UNNOPABLE NOPE!"
+          : chosenNope === "infinite_nope"
+          ? "INFINITE NOPE!"
+          : nopeCount % 2 === 1 ? "NOPE!" : "YUP! (NOPE)";
         triggerHandSlap(false, label, "#ff7b72");
         sfx.hit();
         log(`YOU played ${label} (${nopeCount} in chain)!`, "#ff7b72");
+        if (chosenNope === "unnopable_nope") break;
         waitingOnPlayer = false;
       } else {
         let botNoped = false;
         const chance = nopeCount === 0 ? 0.28 : 0.22;
         for (const bot of players.slice(1)) {
           if (!bot.alive || bot === actor && nopeCount === 0) continue;
-          const nIdx = bot.hand.findIndex((c) => c.id === "nope");
+          const nIdx = bot.hand.findIndex((c) => isNopeCard(c.id));
           if (nIdx !== -1 && Math.random() < chance) {
-            bot.hand.splice(nIdx, 1);
-            discard.push("nope");
+            const botCardId = bot.hand[nIdx].id;
+            if (botCardId !== "infinite_nope") {
+              bot.hand.splice(nIdx, 1);
+              discard.push(botCardId);
+            }
             nopeCount++;
-            const label = nopeCount % 2 === 1 ? `${bot.name.toUpperCase()} NOPE!` : `${bot.name.toUpperCase()} YUP!`;
+            const label = botCardId === "unnopable_nope"
+              ? `${bot.name.toUpperCase()} UNNOPABLE NOPE!`
+              : botCardId === "infinite_nope"
+              ? `${bot.name.toUpperCase()} INFINITE NOPE!`
+              : nopeCount % 2 === 1 ? `${bot.name.toUpperCase()} NOPE!` : `${bot.name.toUpperCase()} YUP!`;
             triggerHandSlap(true, label, "#ff7b72");
             sfx.hit();
-            log(`${bot.name} played NOPE! (${nopeCount} in chain)`, "#ff7b72");
+            log(`${bot.name} played ${EK_CARDS[botCardId].name}! (${nopeCount} in chain)`, "#ff7b72");
             botNoped = true;
+            if (botCardId === "unnopable_nope") return nopeCount % 2 === 1;
             waitingOnPlayer = true;
             break;
           }
@@ -806,6 +866,16 @@ export function startExplodingKittens({ onBackToMenu }) {
     if (turnsLeft <= 0) {
       currentIdx = nextAliveIdx(currentIdx);
       turnsLeft = 1;
+      plusPlusBonus = 0;
+      const curP = players[currentIdx];
+      if (curP && curP.hipBatTurns > 0) {
+        curP.hipBatTurns--;
+        if (curP.hand.length > 0) {
+          const drop = curP.hand.splice(Math.floor(Math.random() * curP.hand.length), 1)[0];
+          discard.push(drop.id);
+          log(`🦇 Hip-Bat forced ${curP.name} to discard 1 card! (${curP.hipBatTurns} rounds left)`, "#a371f7");
+        }
+      }
     }
 
     renderTable();
@@ -848,7 +918,7 @@ export function startExplodingKittens({ onBackToMenu }) {
         return;
       }
 
-      const dIdx = player.hand.findIndex((c) => c.id === "defuse" || c.id === "zombie_kitten" || c.id === "godcat");
+      const dIdx = player.hand.findIndex((c) => c.id === "defuse" || c.id === "zombie_kitten" || c.id === "godcat" || c.id === "hackercat");
       if (dIdx !== -1) {
         const savedBy = player.hand.splice(dIdx, 1)[0];
         discard.push(savedBy.id);
@@ -920,7 +990,11 @@ export function startExplodingKittens({ onBackToMenu }) {
     const def = EK_CARDS[card.id];
     if (!def) return;
 
-    if (card.id === "exploding_kitten" || card.id === "devilcat" || card.id === "defuse" || card.id === "streaking_kitten" || card.id === "nope") {
+    if (bannedCardIds.has(card.id) && card.id !== "harry_catter") {
+      if (!actor.isBot) log(`🧙‍♂️ Voldecat cursed ${def.name}! Play Harry Catter to lift the curse!`, "#a371f7");
+      return "banned";
+    }
+    if (card.id === "exploding_kitten" || card.id === "devilcat" || card.id === "defuse" || card.id === "streaking_kitten" || card.id === "nope" || card.id === "unnopable_nope" || card.id === "infinite_nope") {
       if (!actor.isBot) log(`${def.name} cannot be played as a normal turn action.`, "#8b949e");
       return;
     }
@@ -961,10 +1035,14 @@ export function startExplodingKittens({ onBackToMenu }) {
     discard.push(card.id);
     triggerHandSlap(actor.isBot, def.name.toUpperCase(), def.color);
 
-    if (await checkNope(actor, def.name)) {
+    if (await checkNope(actor, def.name, Boolean(def.unNopable))) {
+      plusPlusBonus = 0;
       renderTable();
       return "noped";
     }
+
+    const boost = card.id === "plus_plus" ? 0 : plusPlusBonus;
+    if (card.id !== "plus_plus") plusPlusBonus = 0;
 
     if (card.id === "skip") {
       log(`⏭️ ${actor.name} played Skip.`, "#58a6ff");
@@ -980,7 +1058,7 @@ export function startExplodingKittens({ onBackToMenu }) {
       const extra = turnsLeft > 1 ? turnsLeft : 0;
       turnsLeft = 0;
       currentIdx = nextAliveIdx(currentIdx);
-      turnsLeft = 2 + extra;
+      turnsLeft = 2 + boost + extra;
       log(`⚔️ ${actor.name} attacked ${players[currentIdx].name} (${turnsLeft} turns)!`, "#ffa657");
       renderTable();
       if (players[currentIdx].isBot) botTimer = setTimeout(runBotTurn, 850);
@@ -989,21 +1067,21 @@ export function startExplodingKittens({ onBackToMenu }) {
       if (target) {
         const extra = turnsLeft > 1 ? turnsLeft : 0;
         currentIdx = players.indexOf(target);
-        turnsLeft = 2 + extra;
+        turnsLeft = 2 + boost + extra;
         log(`🎯 ${actor.name} Targeted Attacked ${target.name} (${turnsLeft} turns)!`, "#ff7b72");
         renderTable();
         if (players[currentIdx].isBot) botTimer = setTimeout(runBotTurn, 850);
       }
     } else if (card.id === "personal_attack") {
-      turnsLeft += 2;
-      log(`💥 ${actor.name} played Personal Attack (+2 turns)!`, "#d2a8ff");
+      turnsLeft += 2 + boost;
+      log(`💥 ${actor.name} played Personal Attack (+${2 + boost} turns)!`, "#d2a8ff");
       renderTable();
     } else if (card.id === "shuffle") {
       shuffle(deck);
       log(`🔀 ${actor.name} shuffled the Draw Pile.`, "#79c0ff");
       renderTable();
     } else if (card.id === "see_future_3" || card.id === "see_future_5") {
-      const n = card.id === "see_future_5" ? 5 : 3;
+      const n = (card.id === "see_future_5" ? 5 : 3) + boost;
       log(`🔮 ${actor.name} peeked at the top ${n} cards.`, "#d2a8ff");
       if (!actor.isBot && !actor.isRemote) {
         const top = deck.slice(-n).reverse().map((c, i) => `${i + 1}. ${EK_CARDS[c.id].icon} ${EK_CARDS[c.id].name}`).join("  |  ");
@@ -1207,6 +1285,193 @@ export function startExplodingKittens({ onBackToMenu }) {
         log(`🐶 ${actor.name} played Barking Kitten on ${target.name} (${dropCount} cards discarded)!`, "#ffa657");
       }
       renderTable();
+    } else if (card.id === "plus_plus") {
+      plusPlusBonus += 1;
+      log(`➕ ${actor.name} played Plus Plus! Next card numbers +1 this turn!`, "#58a6ff");
+      renderTable();
+    } else if (card.id === "voldecat") {
+      const bannable = Object.values(EK_CARDS).filter((d) => d.id !== "harry_catter" && d.id !== "exploding_kitten" && d.id !== "imploding_kitten" && d.id !== "devilcat");
+      let banId = bannable[Math.floor(Math.random() * bannable.length)].id;
+      if (!actor.isBot && !actor.isRemote) {
+        banId = await showChoiceModal(
+          "🧙‍♂️ VOLDECAT: CURSE A CARD!",
+          "Choose a card type — nobody can use it until Harry Catter stops it! (Can't Nope)",
+          bannable.map((d) => ({ label: `${d.icon} ${d.name}`, value: d.id }))
+        );
+      }
+      bannedCardIds.add(banId);
+      log(`🧙‍♂️ ${actor.name} played VOLDECAT! ${EK_CARDS[banId].name} is CURSED & unusable!`, "#a371f7");
+      sfx.kill();
+      renderTable();
+    } else if (card.id === "harry_catter") {
+      const count = bannedCardIds.size;
+      bannedCardIds.clear();
+      log(`⚡ ${actor.name} played HARRY CATTER! (${count} Voldecat curse${count === 1 ? "" : "s"} lifted!)`, "#f2cc60");
+      sfx.levelUp();
+      renderTable();
+    } else if (card.id === "please") {
+      const pickable = Object.values(EK_CARDS).filter((d) => d.id !== "exploding_kitten" && d.id !== "imploding_kitten" && d.id !== "devilcat");
+      let chosenId = "defuse";
+      if (!actor.isBot && !actor.isRemote) {
+        chosenId = await showChoiceModal(
+          "🥹 PLEASE: CHOOSE ANY CARD!",
+          "Pick ANY card you want to add straight to your hand! (Can't Nope)",
+          pickable.map((d) => ({ label: `${d.icon} ${d.name}`, value: d.id }))
+        );
+      } else {
+        const botPicks = ["defuse", "infinite_nope", "attack", "skip", "hackercat"];
+        chosenId = botPicks[Math.floor(Math.random() * botPicks.length)];
+      }
+      actor.hand.push({ id: chosenId, faceUp: false });
+      log(`🥹 ${actor.name} played PLEASE and received a chosen card!`, "#79c0ff");
+      sfx.levelUp();
+      renderTable();
+    } else if (card.id === "hackercat") {
+      const target = await pickTarget(actor, "Hackercat: Steal 1 card & plant Devilcat in top 4!");
+      if (target && target.hand.length > 0) {
+        const stolen = target.hand.splice(Math.floor(Math.random() * target.hand.length), 1)[0];
+        actor.hand.push(stolen);
+      }
+      const topPos = Math.max(0, deck.length - Math.floor(Math.random() * 4));
+      deck.splice(topPos, 0, { id: "devilcat", faceUp: false });
+      log(`💻 ${actor.name} played HACKERCAT! Stole a card & hacked a Devilcat into the top 4!`, "#39c5cf");
+      sfx.levelUp();
+      advanceTurn();
+    } else if (card.id === "cat_lover") {
+      let totalStolen = 0;
+      for (const opp of alivePlayers()) {
+        if (opp === actor) continue;
+        for (let i = opp.hand.length - 1; i >= 0; i--) {
+          if (EK_CARDS[opp.hand[i].id]?.isCat) {
+            actor.hand.push(opp.hand.splice(i, 1)[0]);
+            totalStolen++;
+          }
+        }
+      }
+      log(`😻 ${actor.name} played CAT LOVER and stole ${totalStolen} Cat card${totalStolen === 1 ? "" : "s"}!`, "#ff7eb3");
+      sfx.pickup();
+      renderTable();
+    } else if (card.id === "robin_hood") {
+      const pool = [];
+      const alive = alivePlayers();
+      for (const p of alive) {
+        while (p.hand.length > 0) pool.push(p.hand.pop());
+      }
+      shuffle(pool);
+      let idx = 0;
+      const startAt = alive.indexOf(actor);
+      while (pool.length > 0) {
+        alive[(startAt + idx) % alive.length].hand.push(pool.pop());
+        idx++;
+      }
+      log(`🏹 ${actor.name} played ROBIN HOOD! All hands collected & redistributed!`, "#56d364");
+      sfx.pickup();
+      renderTable();
+    } else if (card.id === "twins") {
+      let pairsGiven = 0;
+      for (const opp of alivePlayers()) {
+        if (opp === actor) continue;
+        const counts = {};
+        for (const c of opp.hand) counts[c.id] = (counts[c.id] || 0) + 1;
+        for (const [cid, cnt] of Object.entries(counts)) {
+          const pairCards = Math.floor(cnt / 2) * 2;
+          let left = pairCards;
+          for (let i = opp.hand.length - 1; i >= 0 && left > 0; i--) {
+            if (opp.hand[i].id === cid) {
+              actor.hand.push(opp.hand.splice(i, 1)[0]);
+              left--;
+              pairsGiven++;
+            }
+          }
+        }
+      }
+      log(`👯 ${actor.name} played THE TWINS! Opponents handed over ${pairsGiven} paired card${pairsGiven === 1 ? "" : "s"}!`, "#ffa657");
+      sfx.pickup();
+      renderTable();
+    } else if (card.id === "battle_hamster") {
+      const target = await pickTarget(actor, "Battle Hamster: Target discards down to 1 card!");
+      if (target) {
+        while (target.hand.length > 1) {
+          const d = target.hand.splice(Math.floor(Math.random() * target.hand.length), 1)[0];
+          discard.push(d.id);
+        }
+        log(`🐹 ${actor.name} unleashed BATTLE HAMSTER on ${target.name} (down to 1 card)!`, "#ff7b72");
+        sfx.hit();
+      }
+      renderTable();
+    } else if (card.id === "hip_cat") {
+      const target = await pickTarget(actor, "Hip-Cat: Play Rock-Paper-Scissors!");
+      if (target) {
+        const rps = ["Rock", "Paper", "Scissors"];
+        let myPick = rps[Math.floor(Math.random() * 3)];
+        if (!actor.isBot && !actor.isRemote) {
+          myPick = await showChoiceModal(
+            `🕶️ HIP-CAT RPS vs ${target.name}!`,
+            "Tie: both take 1 from discard. Win/Lose: winner takes 2!",
+            rps.map((v) => ({ label: v, value: v, primary: v === "Rock" }))
+          );
+        }
+        const oppPick = rps[Math.floor(Math.random() * 3)];
+        const nonThreatDiscard = discard.filter((id) => id !== "exploding_kitten" && id !== "imploding_kitten" && id !== "devilcat");
+        const takeCount = 2 + boost;
+        if (myPick === oppPick) {
+          if (nonThreatDiscard.length > 0) actor.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
+          if (nonThreatDiscard.length > 0) target.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
+          log(`🕶️ Hip-Cat TIE (${myPick} vs ${oppPick})! Both took 1 from discard!`, "#39c5cf");
+        } else {
+          const actorWon =
+            (myPick === "Rock" && oppPick === "Scissors") ||
+            (myPick === "Paper" && oppPick === "Rock") ||
+            (myPick === "Scissors" && oppPick === "Paper");
+          const winner = actorWon ? actor : target;
+          for (let i = 0; i < takeCount && nonThreatDiscard.length > 0; i++) {
+            winner.hand.push({ id: nonThreatDiscard.pop(), faceUp: false });
+          }
+          log(`🕶️ Hip-Cat: ${myPick} vs ${oppPick} — ${winner.name} won & took ${takeCount} from discard!`, "#39c5cf");
+        }
+      }
+      renderTable();
+    } else if (card.id === "hip_bat") {
+      const target = await pickTarget(actor, `Hip-Bat: Discard 1 card/turn for ${3 + boost} rounds!`);
+      if (target) {
+        target.hipBatTurns = (target.hipBatTurns || 0) + 3 + boost;
+        log(`🦇 ${actor.name} attached HIP-BAT to ${target.name} (${target.hipBatTurns} rounds)!`, "#a371f7");
+        sfx.hit();
+      }
+      renderTable();
+    } else if (card.id === "amateur_archeology") {
+      const validIds = [...new Set(discard.filter((id) => id !== "exploding_kitten" && id !== "imploding_kitten" && id !== "devilcat"))];
+      if (validIds.length > 0) {
+        let pickId = validIds[Math.floor(Math.random() * validIds.length)];
+        if (!actor.isBot && !actor.isRemote) {
+          pickId = await showChoiceModal(
+            "🏺 AMATEUR ARCHEOLOGY",
+            "Choose any card from the discard pile to shuffle into the Draw Pile:",
+            validIds.map((id) => ({ label: `${EK_CARDS[id].icon} ${EK_CARDS[id].name}`, value: id }))
+          );
+        }
+        const dIdx = discard.lastIndexOf(pickId);
+        if (dIdx !== -1) discard.splice(dIdx, 1);
+        deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, { id: pickId, faceUp: false });
+        log(`🏺 ${actor.name} excavated ${EK_CARDS[pickId].name} and shuffled it into the deck!`, "#e9c46a");
+        sfx.pickup();
+      } else {
+        log(`🏺 ${actor.name} played Amateur Archeology, but the discard pile had no valid cards.`, "#8b949e");
+      }
+      renderTable();
+    } else if (card.id === "creepy_peeky") {
+      const target = await pickTarget(actor, "Creepy Peeky: Secretly peek at an opponent's hand!");
+      if (target && !actor.isBot && !actor.isRemote) {
+        const handText = target.hand.map((c) => `${EK_CARDS[c.id].icon} ${EK_CARDS[c.id].name}`).join("  |  ") || "Empty hand";
+        const topDeck = deck.length > 0 ? `${EK_CARDS[deck[deck.length - 1].id].icon} ${EK_CARDS[deck[deck.length - 1].id].name}` : "Empty";
+        await showChoiceModal(
+          `👀 CREEPY PEEKY: ${target.name.toUpperCase()}'S HAND`,
+          `Hand: ${handText}\n\nTop of Deck: ${topDeck}`,
+          [{ label: "Sneaky!", value: true, primary: true }]
+        );
+      }
+      log(`👀 ${actor.name} used Creepy Peeky to spy on ${target ? target.name : "an opponent"}!`, "#d2a8ff");
+      renderTable();
     }
   }
 
@@ -1341,7 +1606,8 @@ export function startExplodingKittens({ onBackToMenu }) {
     busy = true;
     try {
       const playableIdx = bot.hand.findIndex((c) =>
-        ["see_future_3", "skip", "attack", "targeted_attack", "favor", "shuffle", "reverse", "draw_bottom"].includes(c.id)
+        !bannedCardIds.has(c.id) &&
+        ["see_future_3", "skip", "attack", "targeted_attack", "favor", "shuffle", "reverse", "draw_bottom", "cat_lover", "twins", "battle_hamster", "harry_catter", "voldecat", "please", "creepy_peeky"].includes(c.id)
       );
       if (playableIdx !== -1 && Math.random() < 0.55) {
         const playedId = bot.hand[playableIdx].id;
@@ -1351,7 +1617,7 @@ export function startExplodingKittens({ onBackToMenu }) {
         } else {
           if (["attack", "targeted_attack"].includes(playedId) && Math.random() < 0.6) botChat("attack");
           // If card was NOT Noped and ended the turn (or switched players), stop here
-          const turnEndedCards = ["skip", "super_skip", "reverse", "attack", "targeted_attack", "draw_bottom", "catomic_bomb"];
+          const turnEndedCards = ["skip", "super_skip", "reverse", "attack", "targeted_attack", "draw_bottom", "catomic_bomb", "hackercat"];
           if (turnEndedCards.includes(playedId) || gameOver || players[currentIdx] !== bot) {
             return;
           }
