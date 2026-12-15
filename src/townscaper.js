@@ -1,6 +1,6 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync } from "./lobby.js";
+import { createPartyPlayerSync, getRoomContext } from "./lobby.js";
 
 const SAVE_KEY = "eb_townscaper_v1";
 
@@ -766,6 +766,7 @@ export function startTownscaper({ onBackToMenu }) {
   document.getElementById("ts-gen-btn").onclick = () => {
     generateSampleTown();
     sfx.chestOpen();
+    sendTownEdit({ op: "replace", cols: columns });
   };
   document.getElementById("ts-save-btn").onclick = () => {
     try {
@@ -778,6 +779,7 @@ export function startTownscaper({ onBackToMenu }) {
       for (let x = 0; x < SIZE; x++) columns[z][x] = [];
     }
     rebuildAll();
+    sendTownEdit({ op: "clear" });
   };
 
   // Raycasting & Input
@@ -865,6 +867,7 @@ export function startTownscaper({ onBackToMenu }) {
         rebuildWithNeighbors(gx, gz);
         updateStats();
         sfx.hit();
+        sendTownEdit({ op: "erase", gx, gy, gz });
       } else if (columns[gz][gx].length > 0) {
         const topIdx = columns[gz][gx].findLastIndex(Boolean);
         if (topIdx !== -1) {
@@ -873,6 +876,7 @@ export function startTownscaper({ onBackToMenu }) {
           rebuildWithNeighbors(gx, gz);
           updateStats();
           sfx.hit();
+          sendTownEdit({ op: "erase", gx, gy: topIdx, gz });
         }
       }
       return;
@@ -890,6 +894,7 @@ export function startTownscaper({ onBackToMenu }) {
         rebuildWithNeighbors(gx, gz);
         updateStats();
         sfx.pickup();
+        sendTownEdit({ op: "paint", gx, gy, gz, colorIdx: activeColorIdx });
       } else {
         const topIdx = st.findLastIndex(Boolean);
         if (topIdx !== -1) {
@@ -897,6 +902,7 @@ export function startTownscaper({ onBackToMenu }) {
           rebuildWithNeighbors(gx, gz);
           updateStats();
           sfx.pickup();
+          sendTownEdit({ op: "paint", gx, gy: topIdx, gz, colorIdx: activeColorIdx });
         }
       }
       return;
@@ -928,6 +934,7 @@ export function startTownscaper({ onBackToMenu }) {
       rebuildWithNeighbors(tx, tz);
       updateStats();
       sfx.pickup();
+      sendTownEdit({ op: "place", gx: tx, gy: ty, gz: tz, colorIdx: activeColorIdx, kind: activeTool });
     }
   };
   const onWheel = (e) => {
@@ -952,6 +959,117 @@ export function startTownscaper({ onBackToMenu }) {
 
   const tsSync = createPartyPlayerSync("town");
   const tsRemoteMeshes = new Map();
+  const roomCtx = getRoomContext();
+  const townChan = roomCtx && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`eb_town_world_${roomCtx.roomId}`) : null;
+  let townVer = 1;
+  let lastAppliedVer = 0;
+
+  function applyRemoteTownState(cols, ver) {
+    if (!Array.isArray(cols) || cols.length !== SIZE) return;
+    if (typeof ver === "number" && ver <= lastAppliedVer) return;
+    if (typeof ver === "number") lastAppliedVer = ver;
+    for (let z = 0; z < SIZE; z++) {
+      for (let x = 0; x < SIZE; x++) columns[z][x] = Array.isArray(cols[z]?.[x]) ? cols[z][x] : [];
+    }
+    rebuildAll();
+  }
+
+  function applyTownEdit(act) {
+    if (!act || !act.op) return;
+    if (act.op === "clear") {
+      for (let z = 0; z < SIZE; z++) {
+        for (let x = 0; x < SIZE; x++) columns[z][x] = [];
+      }
+      rebuildAll();
+    } else if (act.op === "replace" && Array.isArray(act.cols)) {
+      for (let z = 0; z < SIZE; z++) {
+        for (let x = 0; x < SIZE; x++) columns[z][x] = Array.isArray(act.cols[z]?.[x]) ? act.cols[z][x] : [];
+      }
+      rebuildAll();
+    } else if (inBounds(act.gx, act.gz) && act.gy >= 0 && act.gy < MAX_H) {
+      const { gx, gy, gz } = act;
+      if (act.op === "place") {
+        while (columns[gz][gx].length <= gy) columns[gz][gx].push(null);
+        columns[gz][gx][gy] = { colorIdx: act.colorIdx || 0, kind: act.kind || "house" };
+        rebuildWithNeighbors(gx, gz);
+        updateStats();
+      } else if (act.op === "erase") {
+        if (columns[gz][gx][gy]) {
+          columns[gz][gx][gy] = null;
+          trimColumn(gx, gz);
+          rebuildWithNeighbors(gx, gz);
+          updateStats();
+        }
+      } else if (act.op === "paint" && columns[gz][gx][gy]) {
+        columns[gz][gx][gy].colorIdx = act.colorIdx || 0;
+        rebuildWithNeighbors(gx, gz);
+        updateStats();
+      }
+    }
+  }
+
+  function broadcastTownState() {
+    if (!roomCtx || !roomCtx.isHost) return;
+    townVer++;
+    lastAppliedVer = townVer;
+    const payload = { townCols: columns, townVer };
+    if (townChan) {
+      try { townChan.postMessage({ type: "tstate", ...payload }); } catch {}
+    }
+    fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "state", state: payload }),
+    }).catch(() => {});
+  }
+
+  function sendTownEdit(act) {
+    if (!roomCtx) return;
+    if (roomCtx.isHost) {
+      broadcastTownState();
+    } else {
+      if (townChan) {
+        try { townChan.postMessage({ type: "tact", act }); } catch {}
+      }
+      fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "action", action: act }),
+      }).catch(() => {});
+    }
+  }
+
+  if (townChan) {
+    townChan.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg || !roomCtx) return;
+      if (msg.type === "tstate" && !roomCtx.isHost) {
+        applyRemoteTownState(msg.townCols, msg.townVer);
+      } else if (msg.type === "tact" && roomCtx.isHost && msg.act) {
+        applyTownEdit(msg.act);
+        broadcastTownState();
+      }
+    };
+  }
+
+  let townSyncInterval = null;
+  if (roomCtx) {
+    if (roomCtx.isHost) broadcastTownState();
+    townSyncInterval = setInterval(async () => {
+      if (!running) return;
+      try {
+        const res = await fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}${roomCtx.isHost ? "&consume=1" : ""}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (roomCtx.isHost && Array.isArray(data.room?.actions) && data.room.actions.length > 0) {
+          for (const act of data.room.actions) applyTownEdit(act);
+          broadcastTownState();
+        } else if (!roomCtx.isHost && data.room?.state?.townCols) {
+          applyRemoteTownState(data.room.state.townCols, data.room.state.townVer);
+        }
+      } catch {}
+    }, 450);
+  }
 
   function makeTsNameSprite(text) {
     const c = document.createElement("canvas");
@@ -983,6 +1101,8 @@ export function startTownscaper({ onBackToMenu }) {
     cleanedUp = true;
     running = false;
     tsSync.destroy();
+    if (townSyncInterval) clearInterval(townSyncInterval);
+    if (townChan) townChan.close();
     if (document.pointerLockElement === renderer.domElement) document.exitPointerLock?.();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
