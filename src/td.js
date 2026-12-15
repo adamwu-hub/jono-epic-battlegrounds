@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 
 const TD_SAVE_KEY = "eb_td_save_v1";
 
@@ -116,6 +116,16 @@ export function startTowerDefense({ onBackToMenu }) {
   let mapIdx = 0;
   let gold = 280;
   let lives = 20;
+  const onTdAdminCmd = (ev) => {
+    if (!running || !isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/maxgold" || cmd === "/god") {
+      gold = 99999;
+      lives = 999;
+      updateHud();
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onTdAdminCmd);
   let wave = 0;
   let speed = 1;
   let autoWave = false;

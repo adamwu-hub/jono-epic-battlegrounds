@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { createPartyPlayerSync, getPartyMembers, isWkyAdmin } from "./lobby.js";
+import { createPartyPlayerSync, getPartyMembers, isAdminAccount } from "./lobby.js";
 import { WEAPONS } from "./weapons.js";
 
 const ISLAND_HALF = 2500; // 5000 x 5000 3D Island (~10x area)
@@ -1141,7 +1141,34 @@ export function startBattleRoyale({ onBackToMenu }) {
     window.removeEventListener("mouseup", onMouseUp);
     renderer.domElement.removeEventListener("contextmenu", onContextMenu);
     document.removeEventListener("pointerlockchange", onPointerLockChange);
+  const onAdminCmd = (ev) => {
+    if (!isAdminAccount()) return;
+    const cmd = ev.detail?.cmd;
+    if (cmd === "/god") {
+      player.maxHp = 9999; player.hp = 9999; player.maxShield = 9999; player.shield = 9999; player.wood = 9999;
+      bannerText = "⚡ ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
+    } else if (cmd === "/heal") {
+      player.hp = player.maxHp; player.shield = player.maxShield;
+      bannerText = "⚡ ADMIN: FULL HP & SHIELD!"; bannerTimer = 2.2;
+    } else if (cmd === "/allguns") {
+      player.slots = [
+        { kind: "weapon", loot: { id: "scar", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+        { kind: "weapon", loot: { id: "awm", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.9 } },
+        { kind: "weapon", loot: { id: "hellfire", rarity: "Mythic", color: "#ff6d00", hex: 0xff6d00, mult: 1.85 } },
+        { kind: "medkit", val: 75 },
+        { kind: "shield", val: 50 },
+      ];
+      bannerText = "⚡ ADMIN: MYTHIC LOADOUT!"; bannerTimer = 2.2;
+    } else if (cmd === "/tp_secret") {
+      player.inBus = false; player.gliding = false;
+      player.x = -1870; player.z = 1880; player.y = getTerrainHeight(-1870, 1880) + 10;
+      bannerText = "⚡ TELEPORTED TO SECRET SKY VAULT!"; bannerTimer = 2.5;
+    }
+  };
+  window.addEventListener("eb-admin-cmd", onAdminCmd);
+
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("eb-admin-cmd", onAdminCmd);
     renderer.dispose();
     container.classList.add("hidden");
     container.innerHTML = "";

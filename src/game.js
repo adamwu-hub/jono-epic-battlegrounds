@@ -14,7 +14,7 @@ import { startAmongUs } from "./amongus.js";
 import { startPacMan } from "./pacman.js";
 import { startTowerDefense } from "./td.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
-import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync, isWkyAdmin } from "./lobby.js";
+import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 let catovSync = null;
 let activeMiniCleanup = null;
 import {
@@ -613,6 +613,31 @@ function applyWkyCatovMax() {
     ["area1", "area2", "area3", "area4"].forEach((a) => player.unlockedAreas.add(a));
   }
 }
+
+window.addEventListener("eb-admin-cmd", (ev) => {
+  if (!player || !isAdminAccount() || state !== "playing") return;
+  const cmd = ev.detail?.cmd;
+  if (cmd === "/god") {
+    player.maxHp = 9999; player.hp = 9999;
+    bannerText = "⚡ ADMIN: GOD MODE ENABLED!"; bannerTimer = 2.4;
+  } else if (cmd === "/heal") {
+    player.hp = player.maxHp;
+    bannerText = "⚡ ADMIN: FULL HP RESTORED!"; bannerTimer = 2.0;
+  } else if (cmd === "/allguns") {
+    for (const wId of WEAPON_ORDER) {
+      player.discoveredWeapons.add(wId);
+      if (!player.stash.some((it) => it.kind === "weapon" && it.weaponId === wId)) {
+        player.stash.push({ kind: "weapon", weaponId: wId });
+      }
+    }
+    bannerText = "⚡ ADMIN: ALL GUNS ADDED TO STASH!"; bannerTimer = 2.4;
+  } else if (cmd === "/tp_secret") {
+    enterZone("base");
+    player.x = 110; player.y = 110;
+    centerCameraImmediate();
+    bannerText = "⚡ TELEPORTED TO DUCKOV GOLDEN SHRINE!"; bannerTimer = 2.4;
+  }
+});
 
 function resetFullRun() {
   duckShrineFound = false;

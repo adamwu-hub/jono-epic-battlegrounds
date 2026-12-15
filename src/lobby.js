@@ -46,6 +46,10 @@ export function isWkyAdmin() {
   return Boolean(profile && profile.username === "WKY");
 }
 
+export function isAdminAccount() {
+  return Boolean(profile && profile.username === "ADMIN");
+}
+
 let isHostingParty = false;
 let partyMembers = []; // real invited players (max 14 + host = 15)
 let joinedRoom = null; // { roomId, hostId, hostName, hostPreview, members, launchedGame }
@@ -443,8 +447,8 @@ export function initLobby(onPartyGameLaunch) {
     const passHash = await hashPassword(pw, key);
 
     if (authMode === "signup") {
-      if (key === "wky") {
-        showAuthError("Reserved admin account! Switch to Log In.");
+      if (key === "wky" || key === "admin") {
+        showAuthError("Reserved account! Switch to Log In.");
         return false;
       }
       if (accounts[key]) {
@@ -458,12 +462,20 @@ export function initLobby(onPartyGameLaunch) {
     } else {
       if (key === "wky") {
         if (u !== "WKY" || pw !== "192837465") {
-          showAuthError("Incorrect WKY admin credentials!");
+          showAuthError("Incorrect WKY credentials!");
           return false;
         }
         accounts[key] = { username: "WKY", nickname: "WKY", passHash };
         saveAccounts(accounts);
         profile = { username: "WKY", nickname: "WKY" };
+      } else if (key === "admin") {
+        if (u !== "ADMIN" || pw !== "ADMIN") {
+          showAuthError("Incorrect ADMIN credentials!");
+          return false;
+        }
+        accounts[key] = { username: "ADMIN", nickname: "ADMIN", passHash };
+        saveAccounts(accounts);
+        profile = { username: "ADMIN", nickname: "ADMIN" };
       } else {
         const acct = accounts[key];
         if (!acct) {
@@ -483,6 +495,7 @@ export function initLobby(onPartyGameLaunch) {
     localStorage.setItem("eb_ek_username_v1", profile.username);
     sendHeartbeat();
     renderStartLeaderboard();
+    if (typeof syncAdminPanel === "function") syncAdminPanel();
     return true;
   }
 
@@ -878,6 +891,74 @@ export function initLobby(onPartyGameLaunch) {
       if (e.key === "Enter") redeemSecretCode();
     });
   }
+
+  // Exclusive ADMIN Command Panel (only for ADMIN / ADMIN)
+  let adminWrap = document.getElementById("eb-admin-wrap");
+  if (!adminWrap) {
+    adminWrap = document.createElement("div");
+    adminWrap.id = "eb-admin-wrap";
+    adminWrap.style.cssText = "position:fixed;top:10px;right:12px;z-index:60;display:none;flex-direction:column;align-items:flex-end;gap:6px;";
+    adminWrap.innerHTML = `
+      <button id="eb-admin-toggle" type="button" class="mini-btn" style="background:linear-gradient(90deg,#f2cc60,#ff7b72);color:#0d1117;border:none;font-weight:900;padding:5px 11px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.45);">⚡ ADMIN</button>
+      <div id="eb-admin-panel" class="hidden" style="width:270px;background:rgba(13,17,23,0.95);border:1px solid #f2cc60;border-radius:12px;padding:10px;color:#e6edf3;font-size:11px;display:flex;flex-direction:column;gap:7px;box-shadow:0 10px 28px rgba(0,0,0,0.6);">
+        <strong style="color:#f2cc60;font-size:12px;">⚡ ADMIN COMMANDS</strong>
+        <div style="display:flex;gap:5px;">
+          <input id="eb-cmd-input" type="text" placeholder="/god, /heal, /allguns, /maxgold, /tp_secret..." style="flex:1;min-width:0;padding:5px 7px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:11px;" />
+          <button id="eb-cmd-run" type="button" class="mini-btn" style="background:#f2cc60;color:#0d1117;border:none;font-weight:800;">Run</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <button type="button" data-ebcmd="/god" class="mini-btn">🛡️ /god</button>
+          <button type="button" data-ebcmd="/heal" class="mini-btn">❤️ /heal</button>
+          <button type="button" data-ebcmd="/allguns" class="mini-btn">🔫 /allguns</button>
+          <button type="button" data-ebcmd="/tp_secret" class="mini-btn">🥚 /tp_secret</button>
+          <button type="button" data-ebcmd="/maxgold" class="mini-btn">💰 /maxgold</button>
+          <button type="button" data-ebcmd="/confetti" class="mini-btn">🎉 /confetti</button>
+        </div>
+        <div id="eb-cmd-status" style="color:#56d364;min-height:14px;"></div>
+      </div>
+    `;
+    document.body.appendChild(adminWrap);
+  }
+  const adminToggle = document.getElementById("eb-admin-toggle");
+  const adminPanel = document.getElementById("eb-admin-panel");
+  const adminInput = document.getElementById("eb-cmd-input");
+  const adminRun = document.getElementById("eb-cmd-run");
+  const adminStatus = document.getElementById("eb-cmd-status");
+
+  function syncAdminPanel() {
+    if (adminWrap) adminWrap.style.display = isAdminAccount() ? "flex" : "none";
+  }
+  syncAdminPanel();
+
+  function runAdminCmd(rawCmd) {
+    if (!isAdminAccount()) return;
+    const cmd = String(rawCmd || "").trim().toLowerCase();
+    if (!cmd) return;
+    if (cmd === "/confetti") {
+      spawnMenuConfetti(["👑", "⚡", "🎉", "🔥"]);
+      if (adminStatus) adminStatus.textContent = "Admin confetti launched!";
+      return;
+    }
+    if (cmd === "/maxraiden") {
+      skipRaidenLevel(50);
+      addRaidenCredits(99999);
+    }
+    window.dispatchEvent(new CustomEvent("eb-admin-cmd", { detail: { cmd } }));
+    if (adminStatus) adminStatus.textContent = `Executed ${cmd}`;
+  }
+
+  if (adminToggle && adminPanel) {
+    adminToggle.onclick = () => adminPanel.classList.toggle("hidden");
+  }
+  if (adminRun && adminInput) {
+    adminRun.onclick = () => { runAdminCmd(adminInput.value); adminInput.value = ""; };
+    adminInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { runAdminCmd(adminInput.value); adminInput.value = ""; }
+    });
+  }
+  adminWrap?.querySelectorAll("[data-ebcmd]").forEach((btn) => {
+    btn.onclick = () => runAdminCmd(btn.dataset.ebcmd);
+  });
 
   function getOrCreateGuestModal() {
     let gm = document.getElementById("guest-party-modal");
