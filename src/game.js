@@ -16,6 +16,7 @@ import { startTowerDefense } from "./td.js";
 import { recordMaxStat, renderStartLeaderboard } from "./leaderboard.js";
 import { initLobby, notifyPartyLaunch, notifyPartyMenu, createPartyPlayerSync, isWkyAdmin, isAdminAccount } from "./lobby.js";
 import { initAvatarStudio } from "./avatar.js";
+import { playIntroCutscene } from "./intro.js";
 let catovSync = null;
 let activeMiniCleanup = null;
 import {
@@ -211,6 +212,7 @@ let cutscene = null;
 renderStartLeaderboard();
 initLobby((gameId) => enterZone(gameId));
 initAvatarStudio();
+playIntroCutscene();
 
 function getHour() {
   return (timeOfDay * 24) % 24;
@@ -3207,7 +3209,6 @@ function backToMainMenuFromCatov() {
   cutsceneOverlay.classList.add("hidden");
   renderStartLeaderboard();
   initLobby((gameId) => enterZone(gameId));
-initAvatarStudio();
   notifyPartyMenu();
   startScreen.classList.remove("hidden");
 }
