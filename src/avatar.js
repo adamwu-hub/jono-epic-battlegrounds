@@ -80,6 +80,17 @@ export const AVATAR_ITEMS = {
     { id: "aura_gold", name: "Gold Sparkle", icon: "✨", color: "#f2cc60", cost: 500 },
     { id: "aura_rainbow", name: "Rainbow Aura", icon: "🌈", color: "#d2a8ff", cost: 950 },
   ],
+  nametag: [
+    { id: "tag_default", name: "Classic Blue", icon: "🏷️", badge: "", gradient: "", cost: 0 },
+    { id: "tag_bronze", name: "Bronze", icon: "🥉", badge: "🥉", gradient: "linear-gradient(90deg,#cd7f32,#e6a15c)", cost: 100 },
+    { id: "tag_silver", name: "Silver", icon: "🥈", badge: "🥈", gradient: "linear-gradient(90deg,#c9d1d9,#ffffff,#8b949e)", cost: 180 },
+    { id: "tag_emerald", name: "Emerald", icon: "💚", badge: "💚", gradient: "linear-gradient(90deg,#3fb950,#56d364,#39c5cf)", cost: 260 },
+    { id: "tag_gold", name: "Pure Gold", icon: "🥇", badge: "🥇", gradient: "linear-gradient(90deg,#ffe066,#f2cc60,#ffa657)", cost: 320 },
+    { id: "tag_fire", name: "Flame", icon: "🔥", badge: "🔥", gradient: "linear-gradient(90deg,#ff5e7e,#ff7b72,#f2cc60)", cost: 380 },
+    { id: "tag_cyber", name: "Cyber Neon", icon: "⚡", badge: "⚡", gradient: "linear-gradient(90deg,#39c5cf,#58a6ff,#d2a8ff)", cost: 450 },
+    { id: "tag_rainbow", name: "Rainbow", icon: "🌈", badge: "🌈", gradient: "linear-gradient(90deg,#ff5e7e,#ffbe0b,#56d364,#58a6ff,#d2a8ff)", cost: 700 },
+    { id: "tag_mythic", name: "Mythic Diamond", icon: "💎", badge: "💎", gradient: "linear-gradient(90deg,#a5f3fc,#79c0ff,#d2a8ff,#ff7eb3)", cost: 1000 },
+  ],
 };
 
 function totalWins(lb) {
@@ -130,8 +141,9 @@ export function loadAvatarState() {
       face: "face_none",
       pet: "pet_none",
       aura: "aura_none",
+      nametag: "tag_default",
     },
-    owned: ["skin_light", "skin_warm", "skin_olive", "skin_brown", "hair_spiky", "hair_bob", "hat_none", "out_tee", "face_none", "pet_none", "aura_none"],
+    owned: ["skin_light", "skin_warm", "skin_olive", "skin_brown", "hair_spiky", "hair_bob", "hat_none", "out_tee", "face_none", "pet_none", "aura_none", "tag_default"],
     claimedAchievements: [],
   };
   try {
@@ -508,8 +520,20 @@ export function initAvatarStudio() {
       card.style.cssText = `background:rgba(255,255,255,0.04);border:2px solid ${equipped ? "#56d364" : owned ? "rgba(121,192,255,0.35)" : "rgba(255,255,255,0.12)"};border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;`;
       const swatch = item.color && activeTab === "skin"
         ? `<span style="width:24px;height:24px;border-radius:50%;background:${item.color};display:inline-block;border:1px solid #fff;"></span>`
+        : activeTab === "nametag"
+        ? `<span style="font-size:13px;font-weight:900;${item.gradient ? `background:${item.gradient};-webkit-background-clip:text;background-clip:text;color:transparent;` : "color:#79c0ff;"}">${item.badge ? item.badge + " " : ""}${item.name}</span>`
         : `<span style="font-size:22px;">${item.icon || "✨"}</span>`;
-      card.innerHTML = `${swatch}<strong style="font-size:12px;color:#e6edf3;">${item.name}</strong>`;
+      card.innerHTML = activeTab === "nametag"
+        ? `${swatch}<span style="font-size:10px;color:#8b949e;">Name Tag</span>`
+        : `${swatch}<strong style="font-size:12px;color:#e6edf3;">${item.name}</strong>`;
+      const applyEquip = () => {
+        st.equipped[activeTab] = item.id;
+        saveAvatarState(st);
+        if (activeTab === "nametag") {
+          const tagObj = item.gradient ? { badge: item.badge, gradient: item.gradient } : null;
+          window.dispatchEvent(new CustomEvent("eb-nametag-changed", { detail: { tag: tagObj } }));
+        }
+      };
       const btn = document.createElement("button");
       btn.className = "mini-btn";
       if (equipped) {
@@ -520,8 +544,7 @@ export function initAvatarStudio() {
         btn.textContent = "Wear";
         btn.style.borderColor = "#58a6ff";
         btn.onclick = () => {
-          st.equipped[activeTab] = item.id;
-          saveAvatarState(st);
+          applyEquip();
           sfx.pickup();
           render();
         };
@@ -534,8 +557,7 @@ export function initAvatarStudio() {
           if (st.coins < item.cost) return;
           st.coins -= item.cost;
           st.owned.push(item.id);
-          st.equipped[activeTab] = item.id;
-          saveAvatarState(st);
+          applyEquip();
           sfx.levelUp();
           render();
         };

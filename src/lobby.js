@@ -516,6 +516,9 @@ export function initLobby(onPartyGameLaunch) {
     try { localStorage.setItem(NAMETAG_KEY, JSON.stringify(tag)); } catch {}
     updateStartBanner();
   }
+  window.addEventListener("eb-nametag-changed", (ev) => {
+    setNameTag(ev.detail?.tag || null);
+  });
 
   function updateStartBanner() {
     const nickPart = profile.nickname ? ` (NickName: ${profile.nickname})` : "";
