@@ -4,57 +4,112 @@ import { getPlayerProfile } from "./lobby.js";
 
 const AVATAR_SAVE_PREFIX = "eb_avatar_v1_";
 
+export const HAIR_COLORS = [
+  { id: "hc_black", name: "Jet Black", color: "#1c1f24" },
+  { id: "hc_brown", name: "Chestnut", color: "#5c3a21" },
+  { id: "hc_blonde", name: "Golden", color: "#e9c46a" },
+  { id: "hc_red", name: "Auburn", color: "#c8553d" },
+  { id: "hc_blue", name: "Electric Blue", color: "#58a6ff" },
+  { id: "hc_pink", name: "Sakura Pink", color: "#ff7eb3" },
+  { id: "hc_white", name: "Silver", color: "#e6edf3" },
+];
+
 export const AVATAR_ITEMS = {
   skin: [
     { id: "skin_light", name: "Fair", color: "#fbdcc4", cost: 0 },
     { id: "skin_warm", name: "Warm Tan", color: "#e8b48a", cost: 0 },
     { id: "skin_olive", name: "Olive", color: "#c98f63", cost: 0 },
     { id: "skin_brown", name: "Rich Brown", color: "#8d5524", cost: 0 },
-    { id: "skin_alien", name: "Cyber Mint", color: "#70e6c8", cost: 180 },
-    { id: "skin_galaxy", name: "Starlight", color: "#b8a9ff", cost: 260 },
+    { id: "skin_alien", name: "Cyber Mint", color: "#70e6c8", cost: 220 },
+    { id: "skin_galaxy", name: "Starlight", color: "#b8a9ff", cost: 340 },
+    { id: "skin_gold", name: "24K Gold", color: "#f2cc60", cost: 650 },
   ],
-  head: [
-    { id: "head_spiky", name: "Spiky Hair", icon: "💇", color: "#3b2f2f", cost: 0 },
-    { id: "head_bob", name: "Classic Bob", icon: "🧑", color: "#6b4226", cost: 0 },
-    { id: "head_cap", name: "Street Cap", icon: "🧢", color: "#1f6feb", cost: 90 },
-    { id: "head_beanie", name: "Cozy Beanie", icon: "🧶", color: "#e76f51", cost: 120 },
-    { id: "head_wizard", name: "Wizard Hat", icon: "🧙", color: "#6e40c9", cost: 260 },
-    { id: "head_crown", name: "Royal Crown", icon: "👑", color: "#f2cc60", cost: 400 },
-    { id: "head_halo", name: "Golden Halo", icon: "😇", color: "#ffe066", cost: 480 },
-    { id: "head_astro", name: "Astro Helmet", icon: "👩‍🚀", color: "#e6edf3", cost: 550 },
-    { id: "head_horns", name: "Dragon Horns", icon: "🐉", color: "#ff7b72", cost: 680 },
+  hair: [
+    { id: "hair_spiky", name: "Spiky Hair", icon: "💇", cost: 0 },
+    { id: "hair_bob", name: "Classic Bob", icon: "🧑", cost: 0 },
+    { id: "hair_curly", name: "Curly Afro", icon: "🧑‍🦱", cost: 75 },
+    { id: "hair_ponytail", name: "High Ponytail", icon: "👧", cost: 95 },
+    { id: "hair_mohawk", name: "Punk Mohawk", icon: "🤘", cost: 140 },
+    { id: "hair_long", name: "Flowing Long", icon: "🧝", cost: 160 },
+    { id: "hair_anime", name: "Anime Spikes", icon: "⚡", cost: 240 },
+  ],
+  hat: [
+    { id: "hat_none", name: "No Hat", icon: "➖", cost: 0 },
+    { id: "hat_cap", name: "Street Cap", icon: "🧢", color: "#1f6feb", cost: 110 },
+    { id: "hat_beanie", name: "Cozy Beanie", icon: "🧶", color: "#e76f51", cost: 140 },
+    { id: "hat_headphones", name: "Gamer Headset", icon: "🎧", color: "#39c5cf", cost: 220 },
+    { id: "hat_ninja", name: "Ninja Headband", icon: "🥷", color: "#da3633", cost: 260 },
+    { id: "hat_wizard", name: "Wizard Hat", icon: "🧙", color: "#6e40c9", cost: 360 },
+    { id: "hat_crown", name: "Royal Crown", icon: "👑", color: "#f2cc60", cost: 520 },
+    { id: "hat_halo", name: "Golden Halo", icon: "😇", color: "#ffe066", cost: 600 },
+    { id: "hat_astro", name: "Astro Helmet", icon: "👩‍🚀", color: "#e6edf3", cost: 700 },
+    { id: "hat_horns", name: "Dragon Horns", icon: "🐉", color: "#ff7b72", cost: 850 },
   ],
   outfit: [
     { id: "out_tee", name: "Starter Tee", icon: "👕", color: "#58a6ff", cost: 0 },
-    { id: "out_hoodie", name: "Neon Hoodie", icon: "🧥", color: "#3fb950", cost: 100 },
-    { id: "out_cyber", name: "Cyber Jacket", icon: "⚡", color: "#39c5cf", cost: 220 },
-    { id: "out_ninja", name: "Shadow Suit", icon: "🥷", color: "#30363d", cost: 320 },
-    { id: "out_cape", name: "Royal Cape", icon: "🦸", color: "#da3633", cost: 460 },
-    { id: "out_gold", name: "Golden Armor", icon: "🛡️", color: "#f2cc60", cost: 750 },
+    { id: "out_hoodie", name: "Neon Hoodie", icon: "🧥", color: "#3fb950", cost: 120 },
+    { id: "out_varsity", name: "Varsity Jacket", icon: "🎓", color: "#d29922", cost: 200 },
+    { id: "out_cyber", name: "Cyber Jacket", icon: "⚡", color: "#39c5cf", cost: 300 },
+    { id: "out_ninja", name: "Shadow Suit", icon: "🥷", color: "#30363d", cost: 400 },
+    { id: "out_cape", name: "Royal Cape", icon: "🦸", color: "#da3633", cost: 550 },
+    { id: "out_gold", name: "Golden Armor", icon: "🛡️", color: "#f2cc60", cost: 900 },
+    { id: "out_galaxy", name: "Galaxy Suit", icon: "🌌", color: "#8957e5", cost: 1100 },
   ],
   face: [
     { id: "face_none", name: "Smile", icon: "😊", cost: 0 },
-    { id: "face_shades", name: "Cool Shades", icon: "😎", cost: 120 },
-    { id: "face_monocle", name: "Fancy Monocle", icon: "🧐", cost: 180 },
-    { id: "face_visor", name: "Laser Visor", icon: "🤖", cost: 300 },
-    { id: "face_stars", name: "Starry Eyes", icon: "🤩", cost: 360 },
+    { id: "face_blush", name: "Happy Blush", icon: "☺️", cost: 70 },
+    { id: "face_shades", name: "Cool Shades", icon: "😎", cost: 150 },
+    { id: "face_monocle", name: "Fancy Monocle", icon: "🧐", cost: 220 },
+    { id: "face_whiskers", name: "Cat Whiskers", icon: "🐱", cost: 250 },
+    { id: "face_visor", name: "Laser Visor", icon: "🤖", cost: 380 },
+    { id: "face_stars", name: "Starry Eyes", icon: "🤩", cost: 450 },
   ],
   pet: [
     { id: "pet_none", name: "No Accessory", icon: "➖", cost: 0 },
-    { id: "pet_duck", name: "Mini Duck", icon: "🦆", cost: 240 },
-    { id: "pet_jetpack", name: "Jetpack", icon: "🚀", cost: 340 },
-    { id: "pet_wings", name: "Angel Wings", icon: "🪽", cost: 520 },
-    { id: "pet_dragon", name: "Baby Dragon", icon: "🐲", cost: 800 },
+    { id: "pet_duck", name: "Mini Duck", icon: "🦆", cost: 280 },
+    { id: "pet_cat", name: "Shoulder Cat", icon: "🐱", cost: 320 },
+    { id: "pet_jetpack", name: "Jetpack", icon: "🚀", cost: 420 },
+    { id: "pet_ghost", name: "Friendly Ghost", icon: "👻", cost: 480 },
+    { id: "pet_wings", name: "Angel Wings", icon: "🪽", cost: 680 },
+    { id: "pet_dragon", name: "Baby Dragon", icon: "🐲", cost: 1000 },
+  ],
+  aura: [
+    { id: "aura_none", name: "No Aura", icon: "➖", cost: 0 },
+    { id: "aura_cyan", name: "Cyan Glow", icon: "💠", color: "#39c5cf", cost: 180 },
+    { id: "aura_fire", name: "Flame Ring", icon: "🔥", color: "#ff7b72", cost: 350 },
+    { id: "aura_gold", name: "Gold Sparkle", icon: "✨", color: "#f2cc60", cost: 500 },
+    { id: "aura_rainbow", name: "Rainbow Aura", icon: "🌈", color: "#d2a8ff", cost: 950 },
   ],
 };
 
+function totalWins(lb) {
+  return (lb.brWins || 0) + (lb.kartWins || 0) + (lb.gdClears || 0) + (lb.ctfWins || 0) + (lb.ekWins || 0);
+}
+
 const ACHIEVEMENTS = [
-  { id: "ach_first_win", name: "First Victory", desc: "Win 1 game on the Leaderboard", reward: 100, check: (lb) => (lb.brWins + lb.kartWins + lb.gdClears + lb.ctfWins + lb.ekWins) >= 1 },
-  { id: "ach_five_wins", name: "Rising Champion", desc: "Win 5 total games", reward: 250, check: (lb) => (lb.brWins + lb.kartWins + lb.gdClears + lb.ctfWins + lb.ekWins) >= 5 },
-  { id: "ach_catov_10", name: "Catov Hunter", desc: "Get 10+ Most Kills in Catov", reward: 150, check: (lb) => lb.catovMostKills >= 10 },
-  { id: "ach_raiden_5", name: "Sky Ace", desc: "Reach Raiden Level 5+", reward: 200, check: (lb) => lb.raidenMaxLevel >= 5 },
-  { id: "ach_pk_3", name: "Gym Challenger", desc: "Earn 3+ Pokémon Arena Badges", reward: 200, check: (lb) => lb.pkBadges >= 3 },
-  { id: "ach_legend_20", name: "Epic Legend", desc: "Win 20 total games", reward: 600, check: (lb) => (lb.brWins + lb.kartWins + lb.gdClears + lb.ctfWins + lb.ekWins) >= 20 },
+  { id: "ach_first_win", name: "First Victory", desc: "Win 1 game on the Leaderboard", reward: 30, check: (lb) => totalWins(lb) >= 1 },
+  { id: "ach_3_wins", name: "Hat Trick", desc: "Win 3 total games", reward: 50, check: (lb) => totalWins(lb) >= 3 },
+  { id: "ach_5_wins", name: "Rising Champion", desc: "Win 5 total games", reward: 80, check: (lb) => totalWins(lb) >= 5 },
+  { id: "ach_10_wins", name: "Arena Veteran", desc: "Win 10 total games", reward: 140, check: (lb) => totalWins(lb) >= 10 },
+  { id: "ach_25_wins", name: "Epic Legend", desc: "Win 25 total games", reward: 300, check: (lb) => totalWins(lb) >= 25 },
+  { id: "ach_catov_5", name: "Duckov Rookie", desc: "Reach 5+ Most Kills in Catov", reward: 30, check: (lb) => (lb.catovMostKills || 0) >= 5 },
+  { id: "ach_catov_15", name: "Catov Hunter", desc: "Reach 15+ Most Kills in Catov", reward: 65, check: (lb) => (lb.catovMostKills || 0) >= 15 },
+  { id: "ach_catov_40", name: "Duckov Destroyer", desc: "Reach 40+ Most Kills in Catov", reward: 150, check: (lb) => (lb.catovMostKills || 0) >= 40 },
+  { id: "ach_br_1", name: "Victory Royale", desc: "Win 1 Battle Royale 3D match", reward: 45, check: (lb) => (lb.brWins || 0) >= 1 },
+  { id: "ach_br_5", name: "Storm Survivor", desc: "Win 5 Battle Royale 3D matches", reward: 140, check: (lb) => (lb.brWins || 0) >= 5 },
+  { id: "ach_kart_1", name: "Pole Position", desc: "Get 1st Place in Kart 8", reward: 35, check: (lb) => (lb.kartWins || 0) >= 1 },
+  { id: "ach_kart_5", name: "Drift Master", desc: "Win 5 Kart 8 races", reward: 120, check: (lb) => (lb.kartWins || 0) >= 5 },
+  { id: "ach_gd_1", name: "Cube Jumper", desc: "Clear 1 Geometry Dash level", reward: 40, check: (lb) => (lb.gdClears || 0) >= 1 },
+  { id: "ach_gd_5", name: "Rhythm Pro", desc: "Clear 5 Geometry Dash levels", reward: 130, check: (lb) => (lb.gdClears || 0) >= 5 },
+  { id: "ach_ctf_1", name: "Flag Runner", desc: "Win 1 Capture the Flag 3D match", reward: 35, check: (lb) => (lb.ctfWins || 0) >= 1 },
+  { id: "ach_ek_1", name: "Kitten Defuser", desc: "Win 1 Exploding Kittens match", reward: 40, check: (lb) => (lb.ekWins || 0) >= 1 },
+  { id: "ach_ek_5", name: "Chaos Tactician", desc: "Win 5 Exploding Kittens matches", reward: 140, check: (lb) => (lb.ekWins || 0) >= 5 },
+  { id: "ach_raiden_5", name: "Sky Ace", desc: "Reach Raiden Level 5+", reward: 60, check: (lb) => (lb.raidenMaxLevel || 0) >= 5 },
+  { id: "ach_raiden_15", name: "Star Commander", desc: "Reach Raiden Level 15+", reward: 160, check: (lb) => (lb.raidenMaxLevel || 0) >= 15 },
+  { id: "ach_pk_3", name: "Gym Challenger", desc: "Earn 3+ Pokémon Arena Badges", reward: 60, check: (lb) => (lb.pkBadges || 0) >= 3 },
+  { id: "ach_pk_10", name: "Sydney Champion", desc: "Earn 10+ Pokémon Arena Badges", reward: 180, check: (lb) => (lb.pkBadges || 0) >= 10 },
+  { id: "ach_fashion", name: "Fashionista", desc: "Own 15+ Avatar items", reward: 100, check: (_lb, st) => (st?.owned?.length || 0) >= 15 },
+  { id: "ach_play_10m", name: "Dedicated Gamer", desc: "Play for 10+ minutes", reward: 75, check: (_lb, st) => (st?.playSeconds || 0) >= 600 },
 ];
 
 function getSaveKey() {
@@ -64,16 +119,19 @@ function getSaveKey() {
 
 export function loadAvatarState() {
   const defaults = {
-    coins: 120,
+    coins: 25,
     playSeconds: 0,
     equipped: {
       skin: "skin_light",
-      head: "head_spiky",
+      hair: "hair_spiky",
+      hairColor: "#1c1f24",
+      hat: "hat_none",
       outfit: "out_tee",
       face: "face_none",
       pet: "pet_none",
+      aura: "aura_none",
     },
-    owned: ["skin_light", "skin_warm", "skin_olive", "skin_brown", "head_spiky", "head_bob", "out_tee", "face_none", "pet_none"],
+    owned: ["skin_light", "skin_warm", "skin_olive", "skin_brown", "hair_spiky", "hair_bob", "hat_none", "out_tee", "face_none", "pet_none", "aura_none"],
     claimedAchievements: [],
   };
   try {
@@ -96,7 +154,7 @@ export function saveAvatarState(st) {
   try {
     localStorage.setItem(getSaveKey(), JSON.stringify(st));
   } catch {}
-  refreshCoinBadges(st.coins);
+  refreshAvatarUi(st);
 }
 
 export function getEpicCoins() {
@@ -111,12 +169,14 @@ export function addEpicCoins(amount) {
   return st.coins;
 }
 
-function refreshCoinBadges(coinsVal = null) {
-  const c = coinsVal !== null ? coinsVal : getEpicCoins();
+export function refreshAvatarUi(stVal = null) {
+  const st = stVal || loadAvatarState();
   const startBadge = document.getElementById("start-coins-badge");
   const modalBadge = document.getElementById("avatar-coins-val");
-  if (startBadge) startBadge.textContent = `🪙 ${c}`;
-  if (modalBadge) modalBadge.textContent = `🪙 ${c}`;
+  if (startBadge) startBadge.textContent = `🪙 ${st.coins}`;
+  if (modalBadge) modalBadge.textContent = `🪙 ${st.coins}`;
+  const miniCanvas = document.getElementById("start-avatar-mini");
+  if (miniCanvas) drawAvatarCanvas(miniCanvas, st.equipped);
 }
 
 export function drawAvatarCanvas(canvas, cfg) {
@@ -126,190 +186,243 @@ export function drawAvatarCanvas(canvas, cfg) {
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Background glow
-  const bg = ctx.createRadialGradient(w / 2, h / 2, 12, w / 2, h / 2, w * 0.65);
-  bg.addColorStop(0, "rgba(88,166,255,0.22)");
-  bg.addColorStop(1, "rgba(13,17,23,0.9)");
+  const bg = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * 0.65);
+  bg.addColorStop(0, "rgba(88,166,255,0.25)");
+  bg.addColorStop(1, "rgba(13,17,23,0.95)");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  const skinItem = AVATAR_ITEMS.skin.find((i) => i.id === cfg.skin) || AVATAR_ITEMS.skin[0];
-  const headItem = AVATAR_ITEMS.head.find((i) => i.id === cfg.head) || AVATAR_ITEMS.head[0];
-  const outfitItem = AVATAR_ITEMS.outfit.find((i) => i.id === cfg.outfit) || AVATAR_ITEMS.outfit[0];
-  const cx = w / 2;
+  ctx.save();
+  const sx = w / 168;
+  const sy = h / 190;
+  ctx.scale(sx, sy);
 
-  // Back accessories (wings, cape, jetpack)
+  const skinItem = AVATAR_ITEMS.skin.find((i) => i.id === cfg.skin) || AVATAR_ITEMS.skin[0];
+  const outfitItem = AVATAR_ITEMS.outfit.find((i) => i.id === cfg.outfit) || AVATAR_ITEMS.outfit[0];
+  const hairCol = cfg.hairColor || "#1c1f24";
+  const cx = 84;
+
+  // Aura ring
+  if (cfg.aura && cfg.aura !== "aura_none") {
+    const auraItem = AVATAR_ITEMS.aura.find((i) => i.id === cfg.aura);
+    ctx.save();
+    ctx.strokeStyle = cfg.aura === "aura_rainbow" ? "#d2a8ff" : (auraItem?.color || "#39c5cf");
+    ctx.lineWidth = 4;
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(cx, 96, 68, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Back accessories
   if (cfg.pet === "pet_wings") {
     ctx.fillStyle = "#f8fafc";
     ctx.beginPath();
-    ctx.ellipse(cx - 42, h * 0.62, 24, 13, -0.45, 0, Math.PI * 2);
-    ctx.ellipse(cx + 42, h * 0.62, 24, 13, 0.45, 0, Math.PI * 2);
+    ctx.ellipse(cx - 42, 118, 24, 13, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(cx + 42, 118, 24, 13, 0.45, 0, Math.PI * 2);
     ctx.fill();
   } else if (cfg.pet === "pet_jetpack") {
     ctx.fillStyle = "#8b949e";
-    ctx.fillRect(cx - 32, h * 0.56, 12, 34);
-    ctx.fillRect(cx + 20, h * 0.56, 12, 34);
+    ctx.fillRect(cx - 32, 106, 12, 34);
+    ctx.fillRect(cx + 20, 106, 12, 34);
     ctx.fillStyle = "#ffa657";
-    ctx.beginPath();
-    ctx.moveTo(cx - 30, h * 0.9); ctx.lineTo(cx - 22, h * 0.9); ctx.lineTo(cx - 26, h * 0.98); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx + 22, h * 0.9); ctx.lineTo(cx + 30, h * 0.9); ctx.lineTo(cx + 26, h * 0.98); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 30, 142); ctx.lineTo(cx - 22, 142); ctx.lineTo(cx - 26, 158); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 22, 142); ctx.lineTo(cx + 30, 142); ctx.lineTo(cx + 26, 158); ctx.fill();
   }
   if (cfg.outfit === "out_cape") {
     ctx.fillStyle = "#b91c1c";
     ctx.beginPath();
-    ctx.moveTo(cx - 28, h * 0.54);
-    ctx.lineTo(cx + 28, h * 0.54);
-    ctx.lineTo(cx + 44, h * 0.95);
-    ctx.lineTo(cx - 44, h * 0.95);
+    ctx.moveTo(cx - 28, 104); ctx.lineTo(cx + 28, 104);
+    ctx.lineTo(cx + 44, 180); ctx.lineTo(cx - 44, 180);
     ctx.closePath();
+    ctx.fill();
+  }
+
+  // Long / Ponytail back hair layer (behind head)
+  if (cfg.hair === "hair_long") {
+    ctx.fillStyle = hairCol;
+    ctx.beginPath();
+    ctx.roundRect(cx - 32, 60, 64, 68, 16);
+    ctx.fill();
+  } else if (cfg.hair === "hair_ponytail") {
+    ctx.fillStyle = hairCol;
+    ctx.beginPath();
+    ctx.ellipse(cx + 28, 66, 12, 26, -0.35, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Torso / Outfit
   ctx.fillStyle = outfitItem.color;
   ctx.beginPath();
-  ctx.roundRect(cx - 30, h * 0.56, 60, 62, 14);
+  ctx.roundRect(cx - 30, 106, 60, 64, 14);
   ctx.fill();
-  if (cfg.outfit === "out_gold") {
-    ctx.strokeStyle = "#fff3b0";
+  if (cfg.outfit === "out_gold" || cfg.outfit === "out_galaxy") {
+    ctx.strokeStyle = cfg.outfit === "out_gold" ? "#fff3b0" : "#d2a8ff";
     ctx.lineWidth = 3;
     ctx.stroke();
   } else if (cfg.outfit === "out_cyber") {
     ctx.strokeStyle = "#39c5cf";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(cx - 14, h * 0.62); ctx.lineTo(cx, h * 0.78); ctx.lineTo(cx + 14, h * 0.62);
+    ctx.moveTo(cx - 14, 114); ctx.lineTo(cx, 138); ctx.lineTo(cx + 14, 114);
     ctx.stroke();
   }
 
   // Head
   ctx.fillStyle = skinItem.color;
   ctx.beginPath();
-  ctx.arc(cx, h * 0.36, 28, 0, Math.PI * 2);
+  ctx.arc(cx, 70, 28, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.strokeStyle = "rgba(0,0,0,0.28)";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Face / Eyes
+  // Face
   if (cfg.face === "face_shades") {
     ctx.fillStyle = "#111827";
-    ctx.fillRect(cx - 20, h * 0.32, 17, 10);
-    ctx.fillRect(cx + 3, h * 0.32, 17, 10);
-    ctx.fillRect(cx - 3, h * 0.34, 6, 3);
+    ctx.fillRect(cx - 20, 62, 17, 10);
+    ctx.fillRect(cx + 3, 62, 17, 10);
+    ctx.fillRect(cx - 3, 65, 6, 3);
   } else if (cfg.face === "face_visor") {
     ctx.fillStyle = "#39c5cf";
     ctx.beginPath();
-    ctx.roundRect(cx - 21, h * 0.31, 42, 10, 4);
+    ctx.roundRect(cx - 21, 61, 42, 10, 4);
     ctx.fill();
   } else if (cfg.face === "face_stars") {
     ctx.fillStyle = "#f2cc60";
     ctx.font = "13px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("★", cx - 10, h * 0.37);
-    ctx.fillText("★", cx + 10, h * 0.37);
+    ctx.fillText("★", cx - 10, 71);
+    ctx.fillText("★", cx + 10, 71);
   } else {
     ctx.fillStyle = "#0d1117";
     ctx.beginPath();
-    ctx.arc(cx - 9, h * 0.35, 3.2, 0, Math.PI * 2);
-    ctx.arc(cx + 9, h * 0.35, 3.2, 0, Math.PI * 2);
+    ctx.arc(cx - 9, 67, 3.2, 0, Math.PI * 2);
+    ctx.arc(cx + 9, 67, 3.2, 0, Math.PI * 2);
     ctx.fill();
     if (cfg.face === "face_monocle") {
       ctx.strokeStyle = "#f2cc60";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(cx + 9, h * 0.35, 7, 0, Math.PI * 2);
+      ctx.arc(cx + 9, 67, 7, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
-  // Smile
+  if (cfg.face === "face_blush") {
+    ctx.fillStyle = "rgba(255,123,114,0.55)";
+    ctx.beginPath();
+    ctx.arc(cx - 16, 74, 4.5, 0, Math.PI * 2);
+    ctx.arc(cx + 16, 74, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.face === "face_whiskers") {
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 23, 71); ctx.lineTo(cx - 12, 73);
+    ctx.moveTo(cx - 23, 76); ctx.lineTo(cx - 12, 76);
+    ctx.moveTo(cx + 23, 71); ctx.lineTo(cx + 12, 73);
+    ctx.moveTo(cx + 23, 76); ctx.lineTo(cx + 12, 76);
+    ctx.stroke();
+  }
   ctx.strokeStyle = "#0d1117";
   ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.arc(cx, h * 0.40, 8, 0.2, Math.PI - 0.2);
+  ctx.arc(cx, 77, 8, 0.2, Math.PI - 0.2);
   ctx.stroke();
 
-  // Headgear / Hair
-  if (cfg.head === "head_spiky") {
-    ctx.fillStyle = headItem.color;
+  // Hair (always visible on head!)
+  ctx.fillStyle = hairCol;
+  ctx.strokeStyle = "rgba(0,0,0,0.3)";
+  ctx.lineWidth = 1.5;
+  if (cfg.hair === "hair_spiky" || cfg.hair === "hair_anime") {
+    const spikeH = cfg.hair === "hair_anime" ? 16 : 24;
     ctx.beginPath();
-    ctx.moveTo(cx - 26, h * 0.28);
-    ctx.lineTo(cx - 18, h * 0.14);
-    ctx.lineTo(cx - 6, h * 0.22);
-    ctx.lineTo(cx + 2, h * 0.11);
-    ctx.lineTo(cx + 12, h * 0.21);
-    ctx.lineTo(cx + 22, h * 0.15);
-    ctx.lineTo(cx + 26, h * 0.28);
+    ctx.moveTo(cx - 27, 56);
+    ctx.lineTo(cx - 20, spikeH + 6);
+    ctx.lineTo(cx - 8, 44);
+    ctx.lineTo(cx, spikeH);
+    ctx.lineTo(cx + 10, 44);
+    ctx.lineTo(cx + 22, spikeH + 6);
+    ctx.lineTo(cx + 27, 56);
     ctx.closePath();
     ctx.fill();
-  } else if (cfg.head === "head_bob") {
-    ctx.fillStyle = headItem.color;
+    ctx.stroke();
+  } else if (cfg.hair === "hair_bob" || cfg.hair === "hair_long") {
     ctx.beginPath();
-    ctx.arc(cx, h * 0.31, 30, Math.PI, 0);
+    ctx.arc(cx, 58, 30, Math.PI, 0);
     ctx.fill();
-  } else if (cfg.head === "head_cap") {
-    ctx.fillStyle = headItem.color;
+  } else if (cfg.hair === "hair_curly") {
+    for (const [ox, oy, r] of [[-18, 44, 13], [0, 38, 15], [18, 44, 13], [-24, 56, 11], [24, 56, 11]]) {
+      ctx.beginPath();
+      ctx.arc(cx + ox, oy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cfg.hair === "hair_mohawk") {
     ctx.beginPath();
-    ctx.arc(cx, h * 0.28, 28, Math.PI, 0);
+    ctx.roundRect(cx - 7, 20, 14, 28, 6);
     ctx.fill();
-    ctx.fillRect(cx - 4, h * 0.25, 36, 6);
-  } else if (cfg.head === "head_beanie") {
-    ctx.fillStyle = headItem.color;
+  } else if (cfg.hair === "hair_ponytail") {
     ctx.beginPath();
-    ctx.arc(cx, h * 0.28, 28, Math.PI, 0);
+    ctx.arc(cx, 56, 28, Math.PI, 0);
     ctx.fill();
+  }
+
+  // Hat / Headgear (layered cleanly on top of hair!)
+  const hat = cfg.hat || "hat_none";
+  if (hat === "hat_cap") {
+    ctx.fillStyle = "#1f6feb";
+    ctx.beginPath(); ctx.arc(cx, 50, 28, Math.PI, 0); ctx.fill();
+    ctx.fillRect(cx - 4, 46, 36, 6);
+  } else if (hat === "hat_beanie") {
+    ctx.fillStyle = "#e76f51";
+    ctx.beginPath(); ctx.arc(cx, 50, 28, Math.PI, 0); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, 20, 6, 0, Math.PI * 2); ctx.fill();
+  } else if (hat === "hat_headphones") {
+    ctx.strokeStyle = "#39c5cf";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, 66, 31, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(cx - 35, 58, 9, 18);
+    ctx.fillRect(cx + 26, 58, 9, 18);
+  } else if (hat === "hat_ninja") {
+    ctx.fillStyle = "#da3633";
+    ctx.fillRect(cx - 28, 48, 56, 8);
+    ctx.fillStyle = "#8b949e";
+    ctx.fillRect(cx - 10, 49, 20, 6);
+  } else if (hat === "hat_wizard") {
+    ctx.fillStyle = "#6e40c9";
+    ctx.beginPath(); ctx.moveTo(cx - 34, 48); ctx.lineTo(cx + 34, 48); ctx.lineTo(cx, 6); ctx.closePath(); ctx.fill();
+  } else if (hat === "hat_crown") {
+    ctx.fillStyle = "#f2cc60";
     ctx.beginPath();
-    ctx.arc(cx, h * 0.13, 6, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (cfg.head === "head_wizard") {
-    ctx.fillStyle = headItem.color;
-    ctx.beginPath();
-    ctx.moveTo(cx - 34, h * 0.26);
-    ctx.lineTo(cx + 34, h * 0.26);
-    ctx.lineTo(cx, h * 0.04);
-    ctx.closePath();
-    ctx.fill();
-  } else if (cfg.head === "head_crown") {
-    ctx.fillStyle = headItem.color;
-    ctx.beginPath();
-    ctx.moveTo(cx - 20, h * 0.25);
-    ctx.lineTo(cx - 20, h * 0.12);
-    ctx.lineTo(cx - 8, h * 0.19);
-    ctx.lineTo(cx, h * 0.10);
-    ctx.lineTo(cx + 8, h * 0.19);
-    ctx.lineTo(cx + 20, h * 0.12);
-    ctx.lineTo(cx + 20, h * 0.25);
-    ctx.closePath();
-    ctx.fill();
-  } else if (cfg.head === "head_halo") {
+    ctx.moveTo(cx - 20, 44); ctx.lineTo(cx - 20, 22); ctx.lineTo(cx - 8, 34);
+    ctx.lineTo(cx, 18); ctx.lineTo(cx + 8, 34); ctx.lineTo(cx + 20, 22); ctx.lineTo(cx + 20, 44);
+    ctx.closePath(); ctx.fill();
+  } else if (hat === "hat_halo") {
     ctx.strokeStyle = "#ffe066";
     ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(cx, h * 0.16, 22, 6, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (cfg.head === "head_astro") {
+    ctx.beginPath(); ctx.ellipse(cx, 24, 22, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  } else if (hat === "hat_astro") {
     ctx.strokeStyle = "#e6edf3";
     ctx.lineWidth = 3;
     ctx.fillStyle = "rgba(121,192,255,0.22)";
-    ctx.beginPath();
-    ctx.arc(cx, h * 0.36, 33, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else if (cfg.head === "head_horns") {
+    ctx.beginPath(); ctx.arc(cx, 70, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (hat === "hat_horns") {
     ctx.fillStyle = "#ff7b72";
-    ctx.beginPath();
-    ctx.moveTo(cx - 18, h * 0.24); ctx.lineTo(cx - 28, h * 0.08); ctx.lineTo(cx - 8, h * 0.21); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx + 18, h * 0.24); ctx.lineTo(cx + 28, h * 0.08); ctx.lineTo(cx + 8, h * 0.21); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 18, 44); ctx.lineTo(cx - 28, 16); ctx.lineTo(cx - 8, 40); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 18, 44); ctx.lineTo(cx + 28, 16); ctx.lineTo(cx + 8, 40); ctx.fill();
   }
 
-  // Floating Pet (Duck / Dragon)
-  if (cfg.pet === "pet_duck" || cfg.pet === "pet_dragon") {
+  // Floating Pets
+  if (cfg.pet === "pet_duck" || cfg.pet === "pet_dragon" || cfg.pet === "pet_cat" || cfg.pet === "pet_ghost") {
+    const emoji = cfg.pet === "pet_duck" ? "🦆" : cfg.pet === "pet_dragon" ? "🐲" : cfg.pet === "pet_cat" ? "🐱" : "👻";
     ctx.font = "24px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(cfg.pet === "pet_duck" ? "🦆" : "🐲", cx + 46, h * 0.42);
+    ctx.fillText(emoji, cx + 46, 80);
   }
+  ctx.restore();
 }
 
 export function initAvatarStudio() {
@@ -321,12 +434,12 @@ export function initAvatarStudio() {
   const tabsEl = document.getElementById("avatar-tabs");
   if (!openBtn || !modal) return;
 
-  refreshCoinBadges();
-  let activeTab = "head";
+  refreshAvatarUi();
+  let activeTab = "hair";
 
   function render() {
     const st = loadAvatarState();
-    refreshCoinBadges(st.coins);
+    refreshAvatarUi(st);
     drawAvatarCanvas(canvas, st.equipped);
 
     tabsEl.querySelectorAll("[data-avtab]").forEach((b) => {
@@ -337,10 +450,10 @@ export function initAvatarStudio() {
     if (activeTab === "achievements") {
       const lb = loadLeaderboard();
       ACHIEVEMENTS.forEach((ach) => {
-        const done = ach.check(lb);
+        const done = ach.check(lb, st);
         const claimed = st.claimedAchievements.includes(ach.id);
         const card = document.createElement("div");
-        card.style.cssText = "background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;";
+        card.style.cssText = "background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:span 2;";
         card.innerHTML = `
           <div>
             <strong style="color:${done ? "#56d364" : "#e6edf3"};font-size:12px;">🏆 ${ach.name}</strong>
@@ -365,6 +478,26 @@ export function initAvatarStudio() {
         listEl.appendChild(card);
       });
       return;
+    }
+
+    if (activeTab === "hair") {
+      const colorBar = document.createElement("div");
+      colorBar.style.cssText = "grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:8px;";
+      colorBar.innerHTML = `<span style="font-size:11px;color:#79c0ff;font-weight:700;">Hair Color:</span>`;
+      HAIR_COLORS.forEach((hc) => {
+        const sw = document.createElement("button");
+        sw.type = "button";
+        sw.title = hc.name;
+        sw.style.cssText = `width:22px;height:22px;border-radius:50%;background:${hc.color};border:${st.equipped.hairColor === hc.color ? "3px solid #ffffff" : "1px solid #30363d"};cursor:pointer;`;
+        sw.onclick = () => {
+          st.equipped.hairColor = hc.color;
+          saveAvatarState(st);
+          sfx.pickup();
+          render();
+        };
+        colorBar.appendChild(sw);
+      });
+      listEl.appendChild(colorBar);
     }
 
     const items = AVATAR_ITEMS[activeTab] || [];
@@ -425,11 +558,14 @@ export function initAvatarStudio() {
   };
   closeBtn.onclick = () => modal.classList.add("hidden");
 
-  // Earn +10 Epic Coins every 30 seconds while playing any game!
+  // Track playing time & award +4 Epic Coins per minute of active play
   setInterval(() => {
     const startScreen = document.getElementById("start-screen");
     if (startScreen && startScreen.classList.contains("hidden")) {
-      addEpicCoins(10);
+      const st = loadAvatarState();
+      st.playSeconds = (st.playSeconds || 0) + 30;
+      if (st.playSeconds % 60 === 0) st.coins += 4;
+      saveAvatarState(st);
     }
   }, 30000);
 }
