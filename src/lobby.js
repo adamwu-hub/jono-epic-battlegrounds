@@ -594,8 +594,7 @@ export function initLobby(onPartyGameLaunch) {
     try {
       const raw = localStorage.getItem("eb_dino_save_v1");
       const save = raw ? JSON.parse(raw) : {
-        coins: 0, bestDist: 0, maxLevel: 1, skin: "classic", unlockedSkins: ["classic"],
-        upgrades: { startShield: 0, magnetDur: 0, doubleJump: 0, coinMult: 0, boostDur: 0, extraLife: 0, dashCd: 0, luck: 0 },
+        coins: 0, unlockedLevel: 1, bestDist: {}, skin: "classic", ownedSkins: ["classic"], upgrades: {},
       };
       save.coins = Math.max(0, (Number(save.coins) || 0) + amount);
       localStorage.setItem("eb_dino_save_v1", JSON.stringify(save));
@@ -924,9 +923,10 @@ export function initLobby(onPartyGameLaunch) {
       codeMsgEl.textContent = "Invalid code! (Check capitals!)";
       return;
     }
+    const rKey = `${CODES_REDEEMED_KEY}_${(profile.username || "player").toLowerCase()}`;
     let redeemed = [];
     try {
-      const raw = localStorage.getItem(CODES_REDEEMED_KEY);
+      const raw = localStorage.getItem(rKey);
       if (raw) redeemed = JSON.parse(raw);
       if (!Array.isArray(redeemed)) redeemed = [];
     } catch { redeemed = []; }
@@ -940,7 +940,7 @@ export function initLobby(onPartyGameLaunch) {
     const msg = entry.run();
     if (entry.oneTime) {
       redeemed.push(code);
-      try { localStorage.setItem(CODES_REDEEMED_KEY, JSON.stringify(redeemed)); } catch {}
+      try { localStorage.setItem(rKey, JSON.stringify(redeemed)); } catch {}
       const bonus =
         (code === "YunleOB3tt3r" || code === "K1m1WT00G00D" || code === "W1111amLW1nN1ce") ? 250 :
         code === "1uca51S83tt3r" ? 175 :
