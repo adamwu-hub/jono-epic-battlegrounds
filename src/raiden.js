@@ -54,12 +54,12 @@ export function startRaiden({ onBackToMenu }) {
   const bossHpFill = document.getElementById("rd-boss-hp-fill");
   const bannerEl = document.getElementById("rd-banner");
 
-  if (hangarBtn) hangarBtn.classList.add("hidden");
-  if (hangarModal) hangarModal.classList.add("hidden");
   const coopBtn = document.getElementById("rd-coop-btn");
   const hangarBtn = document.getElementById("rd-hangar-btn");
   const exitBtn = document.getElementById("rd-exit-btn");
   const hangarModal = document.getElementById("rd-hangar-modal");
+  if (hangarBtn) hangarBtn.classList.add("hidden");
+  if (hangarModal) hangarModal.classList.add("hidden");
   const hangarCloseBtn = document.getElementById("rd-hangar-close");
   const hangarCreditsEl = document.getElementById("rd-hangar-credits");
   const hangarMaxLvlEl = document.getElementById("rd-hangar-maxlvl");
