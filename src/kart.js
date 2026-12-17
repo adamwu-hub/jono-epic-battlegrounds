@@ -1,7 +1,7 @@
 import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 import { sfx } from "./audio.js";
 import { incrementStat } from "./leaderboard.js";
-import { createPartyPlayerSync } from "./lobby.js";
+import { createPartyPlayerSync, getRoomContext } from "./lobby.js";
 
 const CUPS = [
   {
@@ -166,16 +166,62 @@ export function startKartGame({ onBackToMenu }) {
   setupModal.classList.remove("hidden");
   renderSetupModal();
 
+  const roomCtx = getRoomContext();
+  const cupChan = roomCtx && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`eb_kart_cup_${roomCtx.roomId}`) : null;
+  let cupWaitTimer = null;
+  let launchedRace = false;
+
+  function launchSelectedCup(cupIdx) {
+    if (launchedRace) return;
+    launchedRace = true;
+    if (cupWaitTimer) clearInterval(cupWaitTimer);
+    if (cupChan) cupChan.close();
+    setupModal.classList.add("hidden");
+    const cup = CUPS[cupIdx] || CUPS[0];
+    const stats = computePlayerStats();
+    runGrandPrixCup({ cup, stats, onBackToMenu });
+  }
+
+  if (roomCtx && !roomCtx.isHost) {
+    if (cupChan) {
+      cupChan.onmessage = (ev) => {
+        if (ev.data?.type === "cup_start" && typeof ev.data.cupIdx === "number") {
+          launchSelectedCup(ev.data.cupIdx);
+        }
+      };
+    }
+    cupWaitTimer = setInterval(async () => {
+      if (launchedRace || setupModal.classList.contains("hidden")) return;
+      try {
+        const res = await fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.room?.state?.kartCupIdx === "number") {
+          launchSelectedCup(data.room.state.kartCupIdx);
+        }
+      } catch {}
+    }, 450);
+  }
+
   cancelBtn.onclick = () => {
+    if (cupWaitTimer) clearInterval(cupWaitTimer);
+    if (cupChan) cupChan.close();
     setupModal.classList.add("hidden");
     onBackToMenu();
   };
 
   raceBtn.onclick = () => {
-    setupModal.classList.add("hidden");
-    const cup = CUPS[selectedCupIdx];
-    const stats = computePlayerStats();
-    runGrandPrixCup({ cup, stats, onBackToMenu });
+    if (roomCtx && roomCtx.isHost) {
+      if (cupChan) {
+        try { cupChan.postMessage({ type: "cup_start", cupIdx: selectedCupIdx }); } catch {}
+      }
+      fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "state", state: { kartCupIdx: selectedCupIdx } }),
+      }).catch(() => {});
+    }
+    launchSelectedCup(selectedCupIdx);
   };
 }
 
@@ -619,29 +665,29 @@ function startSingleRace({
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
 
-    kartSync.sendState({ x: player.x, y: player.y, z: player.z, angle: player.angle });
+    kartSync.sendState({
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      angle: player.angle,
+      totalProgress: player.totalProgress,
+      lap: player.lap,
+      finished: player.finished,
+    });
     const activeKartIds = new Set();
+    const remoteStandings = [];
     for (const rp of kartSync.getRemotePlayers()) {
       if (typeof rp.x !== "number" || typeof rp.z !== "number") continue;
       activeKartIds.add(rp.id);
+      if (typeof rp.totalProgress === "number") {
+        remoteStandings.push({ isPlayer: false, totalProgress: rp.totalProgress, name: rp.name });
+      }
       let entry = kartRemoteMeshes.get(rp.id);
       if (!entry) {
-        const grp = new THREE.Group();
-        const chassis = new THREE.Mesh(
-          new THREE.BoxGeometry(2.1, 0.85, 3.4),
-          new THREE.MeshStandardMaterial({ color: 0x39c5cf, emissive: 0x0e4429, emissiveIntensity: 0.45 })
-        );
-        chassis.position.y = 0.75;
-        grp.add(chassis);
-        const head = new THREE.Mesh(
-          new THREE.SphereGeometry(0.65, 10, 10),
-          new THREE.MeshStandardMaterial({ color: 0xf2cc60 })
-        );
-        head.position.set(0, 1.55, -0.2);
-        grp.add(head);
-        grp.add(makeKartNameSprite(rp.name));
-        scene.add(grp);
-        entry = { grp };
+        const rig = createDetailedKart(0x39c5cf, "cap");
+        rig.group.add(makeKartNameSprite(rp.name));
+        scene.add(rig.group);
+        entry = { grp: rig.group };
         kartRemoteMeshes.set(rp.id, entry);
       }
       entry.grp.position.set(rp.x, rp.y ?? 0, rp.z);
@@ -859,10 +905,10 @@ function startSingleRace({
     );
     camera.lookAt(player.x + Math.sin(player.angle) * 8, 1.6 + player.y, player.z + Math.cos(player.angle) * 8);
 
-    const sorted = [...racers].sort((a, b) => b.totalProgress - a.totalProgress);
+    const sorted = [...racers, ...remoteStandings].sort((a, b) => b.totalProgress - a.totalProgress);
     const rank = sorted.findIndex((r) => r.isPlayer) + 1;
     const suffix = rank === 1 ? "st" : rank === 2 ? "nd" : rank === 3 ? "rd" : "th";
-    posEl.textContent = `${rank}${suffix} / 12`;
+    posEl.textContent = `${rank}${suffix} / ${sorted.length}`;
     lapEl.textContent = `LAP ${Math.min(3, player.lap)} / 3`;
     speedEl.textContent = `${Math.round(Math.abs(player.speed) * 2.2)} km/h`;
     itemEl.textContent = player.item ? `ITEM: ${player.item.toUpperCase()} (E)` : "NO ITEM";
