@@ -54,6 +54,8 @@ export function startRaiden({ onBackToMenu }) {
   const bossHpFill = document.getElementById("rd-boss-hp-fill");
   const bannerEl = document.getElementById("rd-banner");
 
+  if (hangarBtn) hangarBtn.classList.add("hidden");
+  if (hangarModal) hangarModal.classList.add("hidden");
   const coopBtn = document.getElementById("rd-coop-btn");
   const hangarBtn = document.getElementById("rd-hangar-btn");
   const exitBtn = document.getElementById("rd-exit-btn");
@@ -273,13 +275,13 @@ export function startRaiden({ onBackToMenu }) {
       missileLv = 0;
       activeGun = "vulcan";
     }
-    player.maxHp = 130 + save.hullLv * 35;
+    player.maxHp = 100;
     player.hp = player.maxHp;
-    player.bombs = 2 + save.bombLv;
+    player.bombs = 3;
     player.invuln = 1.2;
-    player2.maxHp = 130 + save.hullLv * 35;
+    player2.maxHp = 100;
     player2.hp = player2.maxHp;
-    player2.bombs = player.bombs;
+    player2.bombs = 3;
     player2.deadTimer = 0;
     player2.invuln = 1.2;
     partyAllies.forEach((ally, idx) => {
@@ -795,8 +797,8 @@ export function startRaiden({ onBackToMenu }) {
           spawnParticles(boss.x, boss.y, "#f2cc60", 45, 340);
           boss = null;
           bossHud.classList.add("hidden");
-          showBanner(`🏆 LEVEL ${clearedLv} BOSS DEFEATED! (+${reward} CR)`, "#56d364", 3.0);
-          openHangar(true);
+          showBanner(`🏆 STAGE ${clearedLv} CLEAR! LAUNCHING STAGE ${currentLevel}!`, "#56d364", 2.8);
+          startLevel(currentLevel);
           return;
         }
       }
@@ -915,9 +917,12 @@ export function startRaiden({ onBackToMenu }) {
             player.invuln = 2.5;
             showBanner("P1 RECOVERED BY CO-OP WINGMAN!", "#f2cc60", 1.8);
           } else {
-            showBanner(`SHOT DOWN ON LEVEL ${currentLevel}! UPGRADE IN HANGAR!`, "#ff7b72", 3.0);
-            startLevel(currentLevel);
-            openHangar(false);
+            showBanner(`💥 SHOT DOWN ON STAGE ${currentLevel}! RESTARTING AT STAGE 1!`, "#ff7b72", 3.2);
+            currentLevel = 1;
+            powerLv = 1;
+            missileLv = 0;
+            activeGun = "vulcan";
+            startLevel(1);
             return;
           }
         }
@@ -949,9 +954,8 @@ export function startRaiden({ onBackToMenu }) {
     // Update HUD
     hpFill.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
     hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
-    const w = RD_WEAPONS.find((x) => x.id === save.weaponId) || RD_WEAPONS[0];
-    weaponText.textContent = w.name.toUpperCase();
-    weaponText.style.color = w.color;
+    weaponText.textContent = `${activeGun.toUpperCase()} Lv.${powerLv}${missileLv ? ` + M${missileLv}` : ""}`;
+    weaponText.style.color = activeGun === "laser" ? "#58a6ff" : activeGun === "plasma" ? "#d2a8ff" : "#ff7b72";
     bombsText.textContent = `💣 BOMBS: ${player.bombs}`;
     const stg = RAIDEN_STAGES[(currentLevel - 1) % RAIDEN_STAGES.length];
     levelText.textContent = boss
@@ -975,6 +979,20 @@ export function startRaiden({ onBackToMenu }) {
     ctx.fillStyle = "rgba(255,255,255,0.04)";
     for (let y = terrainScroll - 160; y < viewport.height + 160; y += 160) {
       ctx.fillRect(0, y, viewport.width, 72);
+    }
+
+    // Authentic Arcade Trees & Military Bunkers scrolling with terrain
+    for (let y = terrainScroll - 160; y < viewport.height + 160; y += 160) {
+      ctx.fillStyle = "rgba(18, 44, 22, 0.72)";
+      for (const tx of [viewport.width * 0.1, viewport.width * 0.16, viewport.width * 0.86, viewport.width * 0.92]) {
+        ctx.beginPath();
+        ctx.arc(tx, y + 36, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(70, 78, 88, 0.75)";
+      ctx.fillRect(viewport.width * 0.48, y + 20, 26, 20);
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.strokeRect(viewport.width * 0.48, y + 20, 26, 20);
     }
 
     // Winding Highway
@@ -1321,10 +1339,6 @@ export function startRaiden({ onBackToMenu }) {
     if (e.code === "Space" || k === "b" || (coopEnabled && e.key === "Enter")) {
       e.preventDefault();
       triggerBomb();
-    }
-    if (k === "h") {
-      if (hangarOpen) { hangarOpen = false; hangarModal.classList.add("hidden"); }
-      else openHangar(false);
     }
   };
   const onKeyUp = (e) => {
