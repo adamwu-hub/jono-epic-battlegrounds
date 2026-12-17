@@ -15,7 +15,6 @@ export function playIntroCutscene() {
   };
   window.addEventListener("resize", onResize);
 
-  // Subtle synthesized sword slash sound (safe if AudioContext blocked before gesture)
   function playSlashSfx() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -26,22 +25,22 @@ export function playIntroCutscene() {
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(980, now);
-      osc.frequency.exponentialRampToValueAtTime(140, now + 0.24);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.frequency.setValueAtTime(1150, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.32);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start(now);
-      osc.stop(now + 0.27);
+      osc.stop(now + 0.35);
     } catch {}
   }
 
-  const embers = Array.from({ length: 48 }, () => ({
+  const embers = Array.from({ length: 50 }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
     vx: (Math.random() - 0.5) * 28,
-    vy: -18 - Math.random() * 40,
+    vy: -20 - Math.random() * 42,
     r: 1.2 + Math.random() * 2.4,
     col: Math.random() < 0.5 ? "#39c5cf" : "#f2cc60",
   }));
@@ -63,25 +62,38 @@ export function playIntroCutscene() {
 
   if (skipBtn) skipBtn.onclick = finish;
 
-  function drawTitle(text, ox, oy, alpha, clipSide) {
+  // Crisp ~12-degree cut passing dead-center through "EPIC BATTLEGROUNDS"
+  function getCutLine() {
+    const dy = h * 0.14;
+    return { x1: w + 120, y1: h / 2 - dy, x2: -120, y2: h / 2 + dy };
+  }
+
+  function drawTitleHalf(text, ox, oy, rotRad, alpha, side) {
+    const { x1, y1, x2, y2 } = getCutLine();
     ctx.save();
-    if (clipSide) {
+    ctx.translate(w / 2 + ox, h / 2 + oy);
+    ctx.rotate(rotRad);
+    ctx.translate(-w / 2, -h / 2);
+
+    if (side) {
       ctx.beginPath();
-      if (clipSide === "top") {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(w, 0);
-        ctx.lineTo(0, h);
+      if (side === "top") {
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, -200);
+        ctx.lineTo(x2, -200);
       } else {
-        ctx.moveTo(w, 0);
-        ctx.lineTo(w, h);
-        ctx.lineTo(0, h);
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x1, h + 200);
+        ctx.lineTo(x2, h + 200);
       }
       ctx.closePath();
       ctx.clip();
     }
+
     ctx.globalAlpha = alpha;
-    ctx.translate(ox, oy);
-    const fontSize = Math.max(30, Math.min(76, Math.floor(w * 0.068)));
+    const fontSize = Math.max(30, Math.min(78, Math.floor(w * 0.068)));
     ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -93,32 +105,43 @@ export function playIntroCutscene() {
     grad.addColorStop(1, "#ff7b72");
 
     ctx.shadowColor = "rgba(57, 197, 207, 0.75)";
-    ctx.shadowBlur = 24;
+    ctx.shadowBlur = 22;
     ctx.fillStyle = grad;
     ctx.fillText(text, w / 2, h / 2);
 
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
     ctx.strokeText(text, w / 2, h / 2);
+
+    // Glowing cut edge along the slice
+    if (side) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.shadowColor = "#39c5cf";
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   function frame(now) {
     if (done) return;
     const t = (now - start) / 1000;
-    if (t >= 3.35) {
+    if (t >= 3.6) {
       finish();
       return;
     }
 
     ctx.clearRect(0, 0, w, h);
-    const bg = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, Math.max(w, h) * 0.7);
+    const bg = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, Math.max(w, h) * 0.72);
     bg.addColorStop(0, "#151d2e");
     bg.addColorStop(1, "#05070c");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Floating embers
     for (const e of embers) {
       e.x += e.vx * 0.016;
       e.y += e.vy * 0.016;
@@ -131,101 +154,127 @@ export function playIntroCutscene() {
     }
     ctx.globalAlpha = 1;
 
-    // Screen shake right at slash impact (1.45s - 1.78s)
     let sx = 0;
     let sy = 0;
-    if (t >= 1.45 && t <= 1.82) {
-      const mag = (1 - (t - 1.45) / 0.37) * 14;
+    if (t >= 1.25 && t <= 1.75) {
+      const mag = (1 - (t - 1.25) / 0.5) * 16;
       sx = (Math.random() - 0.5) * mag;
       sy = (Math.random() - 0.5) * mag;
     }
     ctx.save();
     ctx.translate(sx, sy);
 
-    if (t < 1.45) {
-      // Phase 1: Title slam & charge
-      const enter = Math.min(1, t / 0.45);
-      const scale = 1.25 - 0.25 * enter;
+    const { x1, y1, x2, y2 } = getCutLine();
+    const cutAng = Math.atan2(y2 - y1, x2 - x1);
+
+    if (t < 1.2) {
+      // Phase 1: Title Slam & Sword Charge
+      const enter = Math.min(1, t / 0.42);
+      const scale = 1.28 - 0.28 * enter;
       ctx.save();
       ctx.translate(w / 2, h / 2);
       ctx.scale(scale, scale);
       ctx.translate(-w / 2, -h / 2);
-      drawTitle("EPIC BATTLEGROUNDS", 0, 0, enter, null);
+      drawTitleHalf("EPIC BATTLEGROUNDS", 0, 0, 0, enter, null);
       ctx.restore();
 
-      if (t > 0.9) {
-        const charge = (t - 0.9) / 0.55;
-        ctx.fillStyle = `rgba(242, 204, 96, ${charge * 0.55})`;
+      if (t > 0.75) {
+        const charge = (t - 0.75) / 0.45;
+        ctx.fillStyle = `rgba(57, 197, 207, ${charge * 0.65})`;
         ctx.beginPath();
-        ctx.arc(w * 0.88, h * 0.14, 10 + charge * 26, 0, Math.PI * 2);
+        ctx.arc(w * 0.9, y1 + 10, 8 + charge * 28, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
-      // Phase 2: Sword Slash & Split!
+      // Phase 2: Katana sweeps cleanly across the center of the letters!
+      const post = t - 1.2;
+      const slashProg = Math.min(1, post / 0.34);
+
       if (!slashTriggered) {
         slashTriggered = true;
         playSlashSfx();
-        for (let i = 0; i < 65; i++) {
-          const p = Math.random();
-          const px = w * (1 - p);
-          const py = h * p;
+      }
+
+      // Emit sparks right along the blade tip as it cuts through the text
+      if (slashProg < 1) {
+        const tipX = x1 + (x2 - x1) * slashProg;
+        const tipY = y1 + (y2 - y1) * slashProg;
+        for (let i = 0; i < 6; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 120 + Math.random() * 440;
+          const spd = 110 + Math.random() * 420;
           sparks.push({
-            x: px,
-            y: py,
+            x: tipX,
+            y: tipY,
             vx: Math.cos(ang) * spd,
             vy: Math.sin(ang) * spd,
-            life: 0.7 + Math.random() * 0.6,
+            life: 0.65 + Math.random() * 0.6,
             col: i % 3 === 0 ? "#ffffff" : i % 2 === 0 ? "#39c5cf" : "#f2cc60",
           });
         }
       }
 
-      const post = t - 1.45;
-      const splitDist = Math.min(1, post / 0.85) * 44;
-      const fadeOut = t > 2.65 ? Math.max(0, 1 - (t - 2.65) / 0.7) : 1;
+      // Split starts right as the blade passes middle (post > 0.22)
+      const splitT = Math.max(0, Math.min(1, (post - 0.22) / 1.1));
+      const easeSplit = 1 - Math.pow(1 - splitT, 3);
+      const fadeOut = t > 2.85 ? Math.max(0, 1 - (t - 2.85) / 0.75) : 1;
 
-      drawTitle("EPIC BATTLEGROUNDS", -splitDist * 0.75, -splitDist * 0.55, fadeOut, "top");
-      drawTitle("EPIC BATTLEGROUNDS", splitDist * 0.75, splitDist * 0.55, fadeOut, "bottom");
-
-      // Sword blade sweeping diagonally from top-right to bottom-left
-      const bladeP = Math.min(1, post / 0.22);
-      const bx = w * (1 - bladeP);
-      const by = h * bladeP;
-      if (post < 0.45) {
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.rotate(-Math.PI / 4);
-        ctx.fillStyle = "#e6edf3";
-        ctx.shadowColor = "#39c5cf";
-        ctx.shadowBlur = 22;
-        ctx.fillRect(-120, -5, 220, 10);
-        ctx.fillStyle = "#f2cc60";
-        ctx.fillRect(92, -16, 12, 32);
-        ctx.fillStyle = "#8b4513";
-        ctx.fillRect(104, -5, 36, 10);
-        ctx.restore();
+      if (post < 0.22) {
+        drawTitleHalf("EPIC BATTLEGROUNDS", 0, 0, 0, 1, null);
+      } else {
+        drawTitleHalf("EPIC BATTLEGROUNDS", -easeSplit * 36, -easeSplit * 32, -easeSplit * 0.055, fadeOut, "top");
+        drawTitleHalf("EPIC BATTLEGROUNDS", easeSplit * 44, easeSplit * 46, easeSplit * 0.07, fadeOut, "bottom");
       }
 
-      // Blinding diagonal slash line
-      const slashAlpha = Math.max(0, 1 - post / 1.1) * fadeOut;
-      if (slashAlpha > 0) {
+      // Glowing slash trail behind the blade
+      const trailAlpha = Math.max(0, 1 - Math.max(0, post - 0.34) / 0.95) * fadeOut;
+      if (trailAlpha > 0) {
+        const curX = x1 + (x2 - x1) * slashProg;
+        const curY = y1 + (y2 - y1) * slashProg;
         ctx.save();
-        ctx.strokeStyle = `rgba(255, 255, 255, ${slashAlpha})`;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${trailAlpha})`;
         ctx.shadowColor = "#39c5cf";
-        ctx.shadowBlur = 35;
-        ctx.lineWidth = Math.max(2, 16 * (1 - post / 1.1));
+        ctx.shadowBlur = 32;
+        ctx.lineWidth = Math.max(2, 14 * trailAlpha);
         ctx.beginPath();
-        ctx.moveTo(w, 0);
-        ctx.lineTo(0, h);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(curX, curY);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Impact flash
-      if (post < 0.16) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${(1 - post / 0.16) * 0.55})`;
+      // Detailed glowing Katana sweeping across
+      if (post < 0.6) {
+        const bx = x1 + (x2 - x1) * slashProg;
+        const by = y1 + (y2 - y1) * slashProg;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(cutAng);
+        // Blade
+        ctx.fillStyle = "#f8fafc";
+        ctx.shadowColor = "#39c5cf";
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.moveTo(-170, -6);
+        ctx.lineTo(75, -6);
+        ctx.lineTo(95, 0);
+        ctx.lineTo(75, 6);
+        ctx.lineTo(-170, 6);
+        ctx.closePath();
+        ctx.fill();
+        // Cyan plasma edge
+        ctx.fillStyle = "#39c5cf";
+        ctx.fillRect(-165, 2, 235, 3);
+        // Gold guard + hilt
+        ctx.fillStyle = "#f2cc60";
+        ctx.fillRect(-176, -18, 10, 36);
+        ctx.fillStyle = "#1f2937";
+        ctx.fillRect(-220, -5, 44, 10);
+        ctx.restore();
+      }
+
+      // Impact flash at slice completion
+      if (post >= 0.22 && post < 0.36) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${(1 - (post - 0.22) / 0.14) * 0.48})`;
         ctx.fillRect(0, 0, w, h);
       }
 
@@ -234,7 +283,7 @@ export function playIntroCutscene() {
         const sp = sparks[i];
         sp.x += sp.vx * 0.016;
         sp.y += sp.vy * 0.016;
-        sp.vy += 260 * 0.016;
+        sp.vy += 280 * 0.016;
         sp.life -= 0.016;
         if (sp.life <= 0) {
           sparks.splice(i, 1);
