@@ -121,7 +121,22 @@ export function startRaiden({ onBackToMenu }) {
     recordMaxStat("raidenMaxLevel", save.maxLevel);
   }
 
-  let currentLevel = save.maxLevel;
+  const RAIDEN_STAGES = [
+    { name: "Mission 1: Countryside Farmland", ground: "#1c2d1f", road: "#36383b" },
+    { name: "Mission 2: Metropolis City", ground: "#1b2230", road: "#444c56" },
+    { name: "Mission 3: Harbor & Ocean", ground: "#13293d", road: "#2b4c65" },
+    { name: "Mission 4: Ancient Ruins", ground: "#2b2518", road: "#4a402c" },
+    { name: "Mission 5: Enemy Military Base", ground: "#24292e", road: "#484f58" },
+    { name: "Mission 6: Stratosphere", ground: "#121a2e", road: "#22304f" },
+    { name: "Mission 7: Asteroid Belt", ground: "#161124", road: "#2c2246" },
+    { name: "Mission 8: Final Crystal Core", ground: "#220e1c", road: "#3d1832" },
+  ];
+
+  let currentLevel = 1;
+  let powerLv = 1;
+  let missileLv = 0;
+  let activeGun = "vulcan"; // "vulcan" (Red) | "laser" (Blue) | "plasma" (Purple)
+  let missileCd = 0;
   let wave = 1;
   let waveTimer = 0;
   let spawnTimer = 0;
@@ -169,8 +184,31 @@ export function startRaiden({ onBackToMenu }) {
   const tanks = [];
   const craters = [];
   const particles = [];
+  const pickups = [];
   let terrainScroll = 0;
   let tankSpawnTimer = 1.2;
+
+  function maybeDropShipPart(x, y, forceDrop = false) {
+    if (!forceDrop && Math.random() > 0.34) return;
+    const roll = Math.random();
+    let kind = "vulcan";
+    let label = "R";
+    let color = "#ff7b72";
+    if (roll < 0.28) { kind = "vulcan"; label = "R"; color = "#ff7b72"; }
+    else if (roll < 0.54) { kind = "laser"; label = "B"; color = "#58a6ff"; }
+    else if (roll < 0.72) { kind = "plasma"; label = "P"; color = "#d2a8ff"; }
+    else if (roll < 0.88) { kind = "missile"; label = "M"; color = "#f2cc60"; }
+    else if (roll < 0.95) { kind = "repair"; label = "+"; color = "#56d364"; }
+    else { kind = "bomb"; label = "★"; color = "#ffa657"; }
+    pickups.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 45,
+      vy: 75,
+      kind, label, color,
+      r: 14,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
 
   const partyColors = ["#56d364", "#f2cc60", "#d2a8ff", "#ffa657", "#79c0ff", "#ff7eb6"];
   const rdSync = createPartyPlayerSync("rd");
@@ -229,6 +267,12 @@ export function startRaiden({ onBackToMenu }) {
     craters.length = 0;
     eBullets.length = 0;
     pBullets.length = 0;
+    pickups.length = 0;
+    if (lvl === 1) {
+      powerLv = 1;
+      missileLv = 0;
+      activeGun = "vulcan";
+    }
     player.maxHp = 130 + save.hullLv * 35;
     player.hp = player.maxHp;
     player.bombs = 2 + save.bombLv;
@@ -247,13 +291,14 @@ export function startRaiden({ onBackToMenu }) {
       ally.y = viewport.height - 105 - (idx % 3) * 18;
     });
     bossHud.classList.add("hidden");
+    const stg = RAIDEN_STAGES[(currentLevel - 1) % RAIDEN_STAGES.length];
     const sq = getSquadCount();
     showBanner(
       sq > 1
-        ? `LEVEL ${currentLevel} — ${sq} PLAYERS SQUAD (BRUTAL ${(1 + (sq - 1) * 1.15).toFixed(1)}x BOSS HP!)`
-        : `LEVEL ${currentLevel} — PREPARE FOR WAVE 1!`,
+        ? `STAGE ${currentLevel}: ${stg.name.toUpperCase()} — ${sq}P SQUAD (${(1 + (sq - 1) * 1.15).toFixed(1)}x BOSS)`
+        : `STAGE ${currentLevel}: ${stg.name.toUpperCase()}! (Collect R/B/P/M Parts!)`,
       sq > 1 ? "#ff7b72" : "#79c0ff",
-      2.8
+      3.0
     );
   }
 
@@ -334,29 +379,47 @@ export function startRaiden({ onBackToMenu }) {
   }
 
   function firePlayerWeapon() {
-    const w = RD_WEAPONS.find((x) => x.id === save.weaponId) || RD_WEAPONS[0];
     if (player.fireCd > 0) return;
-    player.fireCd = w.fireRate;
+    const rate = activeGun === "laser" ? 0.10 : activeGun === "plasma" ? 0.17 : 0.12;
+    player.fireCd = Math.max(0.06, rate - (powerLv - 1) * 0.008);
     sfx.shoot();
 
-    const dmg = w.dmg + Math.floor(save.hullLv * 1.5);
-    if (w.id === "vulcan") {
-      pBullets.push({ x: player.x - 8, y: player.y - 16, vx: 0, vy: -760, dmg, color: w.color, r: 4 });
-      pBullets.push({ x: player.x + 8, y: player.y - 16, vx: 0, vy: -760, dmg, color: w.color, r: 4 });
-    } else if (w.id === "spread") {
-      [-0.22, -0.08, 0.08, 0.22].forEach((ang) => {
-        pBullets.push({ x: player.x, y: player.y - 16, vx: Math.sin(ang) * 740, vy: -Math.cos(ang) * 740, dmg, color: w.color, r: 4.5 });
+    const baseDmg = (activeGun === "plasma" ? 20 : activeGun === "laser" ? 13 : 11) + Math.floor(save.hullLv * 1.2);
+    if (activeGun === "vulcan") {
+      // Lv.1 = 1 weak shot, Lv.2 = 2, Lv.3 = 3-way, Lv.4 = 4-way, Lv.5 = 5-way spread!
+      const spreads =
+        powerLv === 1 ? [0] :
+        powerLv === 2 ? [-0.04, 0.04] :
+        powerLv === 3 ? [-0.14, 0, 0.14] :
+        powerLv === 4 ? [-0.20, -0.07, 0.07, 0.20] :
+        [-0.26, -0.13, 0, 0.13, 0.26];
+      spreads.forEach((ang) => {
+        pBullets.push({ x: player.x, y: player.y - 16, vx: Math.sin(ang) * 760, vy: -Math.cos(ang) * 760, dmg: baseDmg, color: "#ff7b72", r: 3.5 + powerLv * 0.35 });
       });
-    } else if (w.id === "plasma") {
-      pBullets.push({ x: player.x, y: player.y - 20, vx: 0, vy: -880, dmg, color: w.color, r: 8 });
-    } else if (w.id === "homing") {
-      [-14, 0, 14].forEach((ox) => {
-        pBullets.push({ x: player.x + ox, y: player.y - 14, vx: ox * 5, vy: -640, dmg, color: w.color, r: 5, homing: true });
+    } else if (activeGun === "laser") {
+      const offsets =
+        powerLv === 1 ? [0] :
+        powerLv === 2 ? [-7, 7] :
+        powerLv === 3 ? [-12, 0, 12] :
+        powerLv === 4 ? [-16, -6, 6, 16] :
+        [-20, -10, 0, 10, 20];
+      offsets.forEach((ox) => {
+        pBullets.push({ x: player.x + ox, y: player.y - 20, vx: 0, vy: -920, dmg: baseDmg, color: "#58a6ff", r: 3.5 + powerLv * 0.5 });
       });
     } else {
-      // Omega Void Beam
-      [-0.14, 0, 0.14].forEach((ang) => {
-        pBullets.push({ x: player.x, y: player.y - 18, vx: Math.sin(ang) * 860, vy: -Math.cos(ang) * 860, dmg, color: w.color, r: 6.5, homing: true });
+      // Purple Plasma Cannon
+      const angs = powerLv <= 2 ? [0] : powerLv <= 4 ? [-0.1, 0.1] : [-0.16, 0, 0.16];
+      angs.forEach((ang) => {
+        pBullets.push({ x: player.x, y: player.y - 18, vx: Math.sin(ang) * 820, vy: -Math.cos(ang) * 820, dmg: Math.round(baseDmg * (1 + powerLv * 0.22)), color: "#d2a8ff", r: 5 + powerLv * 0.9 });
+      });
+    }
+
+    // Auxiliary Homing Missiles from collected [M] parts!
+    if (missileLv > 0 && missileCd <= 0) {
+      missileCd = Math.max(0.24, 0.52 - missileLv * 0.08);
+      const mOffsets = missileLv === 1 ? [-14, 14] : missileLv === 2 ? [-18, 0, 18] : [-24, -10, 10, 24];
+      mOffsets.forEach((ox) => {
+        pBullets.push({ x: player.x + ox, y: player.y - 10, vx: ox * 4, vy: -640, dmg: 16 + missileLv * 4, color: "#f2cc60", r: 4.5, homing: true });
       });
     }
 
@@ -592,6 +655,42 @@ export function startRaiden({ onBackToMenu }) {
       }
     });
 
+    if (missileCd > 0) missileCd -= dt;
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i];
+      p.phase += dt * 4;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.x < 24 || p.x > viewport.width - 24) p.vx *= -1;
+      if (p.y > viewport.height + 30) {
+        pickups.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + 24) {
+        sfx.pickup();
+        spawnParticles(p.x, p.y, p.color, 12, 160);
+        if (p.kind === "vulcan" || p.kind === "laser" || p.kind === "plasma") {
+          if (activeGun === p.kind) {
+            powerLv = Math.min(5, powerLv + 1);
+            showBanner(`${p.kind.toUpperCase()} POWER UP! Lv.${powerLv}`, p.color, 1.8);
+          } else {
+            activeGun = p.kind;
+            showBanner(`EQUIPPED ${p.kind.toUpperCase()}! (Lv.${powerLv})`, p.color, 1.8);
+          }
+        } else if (p.kind === "missile") {
+          missileLv = Math.min(3, missileLv + 1);
+          showBanner(`HOMING MISSILES Lv.${missileLv}!`, "#f2cc60", 1.8);
+        } else if (p.kind === "repair") {
+          player.hp = Math.min(player.maxHp, player.hp + 45);
+          showBanner("HULL REPAIRED (+45 HP)!", "#56d364", 1.5);
+        } else if (p.kind === "bomb") {
+          player.bombs = Math.min(9, player.bombs + 1);
+          showBanner("+1 SMART BOMB!", "#ffa657", 1.5);
+        }
+        pickups.splice(i, 1);
+      }
+    }
+
     // Wave / Boss Progression (scales aggressively with Squad size!)
     const sq = getSquadCount();
     if (!boss) {
@@ -714,6 +813,7 @@ export function startRaiden({ onBackToMenu }) {
               persist();
               sfx.kill();
               spawnParticles(e.x, e.y, "#ffa657", 12, 180);
+              maybeDropShipPart(e.x, e.y, e.kind === "cruiser");
               enemies.splice(j, 1);
             }
             break;
@@ -733,6 +833,7 @@ export function startRaiden({ onBackToMenu }) {
               sfx.kill();
               craters.push({ x: t.x, y: t.y, r: t.r });
               spawnParticles(t.x, t.y, "#ffa657", 14, 170);
+              maybeDropShipPart(t.x, t.y, t.isHeavy);
               tanks.splice(j, 1);
             }
             break;
@@ -804,6 +905,7 @@ export function startRaiden({ onBackToMenu }) {
         eBullets.splice(i, 1);
         player.hp -= 22 + currentLevel * 2;
         player.invuln = 0.65;
+        if (powerLv > 1) powerLv--;
         if (boss) tookHitDuringBoss = true;
         sfx.playerHurt();
         spawnParticles(player.x, player.y, "#ff7b72", 14, 200);
@@ -851,7 +953,10 @@ export function startRaiden({ onBackToMenu }) {
     weaponText.textContent = w.name.toUpperCase();
     weaponText.style.color = w.color;
     bombsText.textContent = `💣 BOMBS: ${player.bombs}`;
-    levelText.textContent = boss ? `LEVEL ${currentLevel} — BOSS FIGHT!` : `LEVEL ${currentLevel} — WAVE ${wave} / 5`;
+    const stg = RAIDEN_STAGES[(currentLevel - 1) % RAIDEN_STAGES.length];
+    levelText.textContent = boss
+      ? `STAGE ${currentLevel}: ${stg.name} — BOSS!`
+      : `STAGE ${currentLevel} (${activeGun.toUpperCase()} Lv.${powerLv}${missileLv ? ` + M${missileLv}` : ""}) — W${wave}/5`;
     creditsText.textContent = `⚡ ${save.credits} CR`;
     if (boss) {
       const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
@@ -861,19 +966,20 @@ export function startRaiden({ onBackToMenu }) {
   }
 
   function render() {
-    // Classic Raiden Arcade Scrolling Terrain (countryside, river, highway, craters)
-    ctx.fillStyle = "#1c331b";
+    const stg = RAIDEN_STAGES[(currentLevel - 1) % RAIDEN_STAGES.length];
+    // Classic Raiden Arcade Scrolling Terrain
+    ctx.fillStyle = stg.ground;
     ctx.fillRect(0, 0, viewport.width, viewport.height);
 
     // Subtle terrain grid & fields
-    ctx.fillStyle = "#233f21";
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
     for (let y = terrainScroll - 160; y < viewport.height + 160; y += 160) {
       ctx.fillRect(0, y, viewport.width, 72);
     }
 
     // Winding Highway
     const roadX = viewport.width * 0.28;
-    ctx.fillStyle = "#2f3540";
+    ctx.fillStyle = stg.road;
     ctx.fillRect(roadX, 0, 68, viewport.height);
     ctx.fillStyle = "#d29922";
     for (let y = terrainScroll - 160; y < viewport.height + 160; y += 40) {
@@ -895,6 +1001,27 @@ export function startRaiden({ onBackToMenu }) {
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Collectible Ship Parts / Weapon Pods (R/B/P/M/+/★)
+    for (const p of pickups) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const pulse = 1 + Math.sin(p.phase) * 0.12;
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = "#0d1117";
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-13, -13, 26, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = p.color;
+      ctx.font = "900 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.label, 0, 1);
+      ctx.restore();
     }
 
     // Old-Time Military Tanks
