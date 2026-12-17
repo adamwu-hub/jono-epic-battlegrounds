@@ -36,6 +36,14 @@ export function playIntroCutscene() {
     } catch {}
   }
 
+  const stars = Array.from({ length: 150 }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: 0.7 + Math.random() * 1.9,
+    phase: Math.random() * Math.PI * 2,
+    spd: 2 + Math.random() * 3.5,
+    col: Math.random() < 0.15 ? "#79c0ff" : Math.random() < 0.12 ? "#f2cc60" : "#ffffff",
+  }));
   const embers = Array.from({ length: 50 }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
@@ -141,6 +149,16 @@ export function playIntroCutscene() {
     bg.addColorStop(1, "#05070c");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+
+    // Twinkling starfield across the entire screen (including behind the cut!)
+    for (const st of stars) {
+      const tw = 0.45 + 0.55 * Math.sin(t * st.spd + st.phase);
+      ctx.fillStyle = st.col;
+      ctx.globalAlpha = tw;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     for (const e of embers) {
       e.x += e.vx * 0.016;
