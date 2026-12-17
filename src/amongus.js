@@ -1,5 +1,5 @@
 import { sfx } from "./audio.js";
-import { getPlayerProfile, createPartyPlayerSync } from "./lobby.js";
+import { getPlayerProfile, createPartyPlayerSync, getPartyMembers, getRoomContext } from "./lobby.js";
 
 const COLORS = [
   { name: "Red", hex: "#e63946" },
@@ -200,6 +200,58 @@ export function startAmongUs({ onBackToMenu }) {
   let meetingSuspicions = new Map();
   let lastBodyRoom = null;
   let sightingTimer = 0;
+  let myIdx = 0;
+  const roomCtx = getRoomContext();
+  const isGuest = Boolean(roomCtx && !roomCtx.isHost);
+  const myName = getPlayerProfile().username || "You";
+  const auChan = roomCtx && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(`eb_among_room_${roomCtx.roomId}`) : null;
+  let remoteVotes = new Map();
+  let meetChatLog = [];
+  let lastAppliedChatLen = 0;
+  let currentMeetTitle = "";
+  let currentEndInfo = null;
+
+  function getMe() {
+    return actors[myIdx] || actors[0];
+  }
+
+  function sendGuestAction(act) {
+    if (!roomCtx || !isGuest) return;
+    if (auChan) {
+      try { auChan.postMessage({ type: "au_act", act }); } catch {}
+    }
+    fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "action", action: act }),
+    }).catch(() => {});
+  }
+
+  function broadcastAuState() {
+    if (!roomCtx || !roomCtx.isHost || actors.length === 0) return;
+    const payload = {
+      phase,
+      actors: actors.map((a) => ({
+        id: a.id, name: a.name, color: a.color, colorName: a.colorName,
+        isRemote: Boolean(a.isRemote), role: a.role, alive: a.alive, x: a.x, y: a.y, lastRoom: a.lastRoom,
+      })),
+      bodies,
+      lightsSabotaged,
+      completedTasks,
+      totalCrewTasks,
+      meetTitle: currentMeetTitle,
+      meetChatLog,
+      endInfo: currentEndInfo,
+    };
+    if (auChan) {
+      try { auChan.postMessage({ type: "au_state", state: payload }); } catch {}
+    }
+    fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "state", state: { auState: payload } }),
+    }).catch(() => {});
+  }
 
   root.querySelectorAll("[data-role]").forEach((btn) => {
     btn.onclick = () => {
@@ -292,20 +344,26 @@ export function startAmongUs({ onBackToMenu }) {
     sabCooldown = 12;
     emergencyCooldown = 22;
 
-    const myName = getPlayerProfile().username || "You";
-    const impIdx = chosenRolePref === "impostor" ? 0 : chosenRolePref === "crew" ? 1 + Math.floor(Math.random() * 9) : Math.floor(Math.random() * 10);
+    const partyMems = !isGuest ? getPartyMembers() : [];
+    const totalHumans = 1 + partyMems.length;
+    const impIdx =
+      chosenRolePref === "impostor" ? 0 :
+      chosenRolePref === "crew" ? (totalHumans < 10 ? totalHumans + Math.floor(Math.random() * (10 - totalHumans)) : 1 + Math.floor(Math.random() * 9)) :
+      Math.floor(Math.random() * 10);
 
     actors = COLORS.map((c, idx) => {
       const ang = (idx / 10) * Math.PI * 2;
       const sx = 980 + Math.cos(ang) * 95;
       const sy = 280 + Math.sin(ang) * 75;
       const role = idx === impIdx ? "impostor" : "crew";
+      const pm = idx > 0 && idx <= partyMems.length ? partyMems[idx - 1] : null;
       return {
         id: idx,
-        name: idx === 0 ? myName : c.name,
+        name: idx === 0 ? myName : pm ? pm.username : c.name,
         color: c.hex,
         colorName: c.name,
         isPlayer: idx === 0,
+        isRemote: Boolean(pm),
         role,
         alive: true,
         x: sx,
@@ -318,6 +376,10 @@ export function startAmongUs({ onBackToMenu }) {
         sightings: [],
       };
     });
+    myIdx = 0;
+    currentEndInfo = null;
+    meetChatLog = [];
+    lastAppliedChatLen = 0;
 
     const shuffledTasks = [...TASK_SPOTS].sort(() => Math.random() - 0.5).slice(0, 5);
     myTasks = shuffledTasks.map((t) => ({ ...t, done: false }));
@@ -333,6 +395,7 @@ export function startAmongUs({ onBackToMenu }) {
     sabBtn.classList.toggle("hidden", !isImp);
     renderTaskHud();
     sfx.pickup();
+    broadcastAuState();
   }
 
   function renderTaskHud() {
@@ -345,10 +408,10 @@ export function startAmongUs({ onBackToMenu }) {
   }
 
   function checkWinConditions() {
-    if (phase === "ended") return;
+    if (phase === "ended" || isGuest) return;
     const aliveCrew = actors.filter((a) => a.alive && a.role === "crew").length;
     const aliveImp = actors.filter((a) => a.alive && a.role === "impostor").length;
-    const me = actors[0];
+    const me = getMe();
 
     if (aliveImp === 0 || completedTasks >= totalCrewTasks) {
       endMatch("crew", completedTasks >= totalCrewTasks ? "All Tasks Completed!" : "Impostor Ejected!");
@@ -361,7 +424,7 @@ export function startAmongUs({ onBackToMenu }) {
 
   function endMatch(winner, reason) {
     phase = "ended";
-    const me = actors[0];
+    const me = getMe();
     const iWon = me.role === winner;
     const titleEl = document.getElementById("au-end-title");
     const subEl = document.getElementById("au-end-sub");
@@ -369,9 +432,11 @@ export function startAmongUs({ onBackToMenu }) {
     titleEl.style.color = iWon ? "#56d364" : "#ff7b72";
     const imp = actors.find((a) => a.role === "impostor");
     subEl.textContent = `${reason} (Impostor was ${imp ? imp.name : "?"})`;
+    currentEndInfo = { winner, reason, impName: imp ? imp.name : "?" };
     gameoverEl.classList.remove("hidden");
     if (iWon) sfx.victory();
     else sfx.kill();
+    broadcastAuState();
   }
 
   function appendMeetChat(senderName, color, text) {
@@ -528,15 +593,19 @@ export function startAmongUs({ onBackToMenu }) {
     lastBodyRoom = bodyRoom;
     bodies = [];
     meetingSuspicions = new Map();
+    remoteVotes = new Map();
+    currentMeetTitle = titleText;
+    meetChatLog = [];
+    lastAppliedChatLen = 0;
     sfx.bossRoar();
     document.getElementById("au-meet-title").textContent = titleText;
     const chatEl = document.getElementById("au-meet-chat");
     const voteGrid = document.getElementById("au-vote-grid");
     chatEl.innerHTML = "";
 
-    const aliveNames = actors.filter((a) => a.alive && !a.isPlayer);
+    const aliveNames = actors.filter((a) => a.alive && !a.isPlayer && !a.isRemote);
     for (const a of actors) {
-      if (!a.alive || a.isPlayer) continue;
+      if (!a.alive || a.isPlayer || a.isRemote) continue;
       let msg;
       if (a.role === "impostor") {
         const alibiLines = [
@@ -555,6 +624,7 @@ export function startAmongUs({ onBackToMenu }) {
         ];
         msg = crewLines[Math.floor(Math.random() * crewLines.length)];
       }
+      meetChatLog.push({ sender: a.name, color: a.color, text: msg });
       appendMeetChat(a.name, a.color, msg);
     }
 
@@ -565,27 +635,66 @@ export function startAmongUs({ onBackToMenu }) {
       chatInput.onkeydown = (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
+          if (isGuest) {
+            const txt = chatInput.value.trim();
+            if (!txt) return;
+            chatInput.value = "";
+            sendGuestAction({ kind: "chat", name: myName, text: txt });
+          } else {
+            handleMeetingChatSubmit();
+          }
+        }
+      };
+    }
+    if (chatSend) {
+      chatSend.onclick = () => {
+        if (isGuest && chatInput) {
+          const txt = chatInput.value.trim();
+          if (!txt) return;
+          chatInput.value = "";
+          sendGuestAction({ kind: "chat", name: myName, text: txt });
+        } else {
           handleMeetingChatSubmit();
         }
       };
     }
-    if (chatSend) chatSend.onclick = handleMeetingChatSubmit;
 
+    const me = getMe();
     voteGrid.innerHTML = "";
     for (const a of actors) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.disabled = !a.alive || !actors[0].alive;
+      btn.disabled = !a.alive || !me.alive;
       btn.style.cssText = `padding:8px 10px;border-radius:8px;border:1px solid ${a.alive ? a.color : "#30363d"};background:#161b22;color:#e6edf3;cursor:${a.alive ? "pointer" : "not-allowed"};opacity:${a.alive ? 1 : 0.4};text-align:left;font-size:12px;font-weight:700;`;
       btn.textContent = `${a.alive ? "●" : "💀"} ${a.name}`;
-      btn.onclick = () => resolveMeeting(a);
+      btn.onclick = () => {
+        if (isGuest) {
+          sendGuestAction({ kind: "vote", name: myName, targetId: a.id });
+          voteGrid.querySelectorAll("button").forEach((b) => (b.disabled = true));
+          document.getElementById("au-skip-vote").disabled = true;
+          appendMeetChat("System", "#79c0ff", `You voted for ${a.name}. Waiting for host...`);
+        } else {
+          resolveMeeting(a);
+        }
+      };
       voteGrid.appendChild(btn);
     }
     const skipBtn = document.getElementById("au-skip-vote");
+    skipBtn.disabled = !me.alive;
     skipBtn.textContent = "SKIP VOTE";
     skipBtn.style.background = "";
-    skipBtn.onclick = () => resolveMeeting(null);
+    skipBtn.onclick = () => {
+      if (isGuest) {
+        sendGuestAction({ kind: "vote", name: myName, targetId: null });
+        voteGrid.querySelectorAll("button").forEach((b) => (b.disabled = true));
+        skipBtn.disabled = true;
+        appendMeetChat("System", "#79c0ff", "You skipped vote. Waiting for host...");
+      } else {
+        resolveMeeting(null);
+      }
+    };
     meetingEl.classList.remove("hidden");
+    broadcastAuState();
   }
 
   function resolveMeeting(playerVoteTarget) {
@@ -615,6 +724,21 @@ export function startAmongUs({ onBackToMenu }) {
 
     for (const a of alive) {
       if (a.isPlayer) continue;
+      if (a.isRemote) {
+        if (remoteVotes.has(a.id)) {
+          const tid = remoteVotes.get(a.id);
+          if (tid === null || tid === undefined) {
+            skipVoters.push(a);
+          } else {
+            const list = votesByTarget.get(tid) || [];
+            list.push(a);
+            votesByTarget.set(tid, list);
+          }
+        } else {
+          skipVoters.push(a);
+        }
+        continue;
+      }
       if (Math.random() < skipBias && topSusScore < 3) {
         skipVoters.push(a);
         continue;
@@ -696,17 +820,23 @@ export function startAmongUs({ onBackToMenu }) {
       killCooldown = 10;
       emergencyCooldown = 22;
       checkWinConditions();
+      broadcastAuState();
     };
   }
 
   function tryUse() {
     if (phase !== "playing") return;
-    const me = actors[0];
-    if (!me.alive) return;
+    const me = getMe();
+    if (!me || !me.alive) return;
 
     // Fix Sabotage in Electrical
     if (lightsSabotaged && Math.hypot(me.x - 480, me.y - 780) <= 95) {
-      lightsSabotaged = false;
+      if (isGuest) {
+        sendGuestAction({ kind: "fix_lights", name: myName });
+      } else {
+        lightsSabotaged = false;
+        broadcastAuState();
+      }
       sfx.chestOpen();
       renderTaskHud();
       return;
@@ -714,7 +844,8 @@ export function startAmongUs({ onBackToMenu }) {
 
     // Emergency Button in Cafeteria
     if (Math.hypot(me.x - 980, me.y - 280) <= 70) {
-      startMeeting("🚨 EMERGENCY MEETING CALLED!");
+      if (isGuest) sendGuestAction({ kind: "meeting", name: myName });
+      else startMeeting(`🚨 EMERGENCY MEETING (${me.name})!`);
       return;
     }
 
@@ -774,32 +905,42 @@ export function startAmongUs({ onBackToMenu }) {
 
   function tryReport() {
     if (phase !== "playing") return;
-    const me = actors[0];
-    if (!me.alive) return;
+    const me = getMe();
+    if (!me || !me.alive) return;
     const nearBody = bodies.find((b) => Math.hypot(me.x - b.x, me.y - b.y) <= 90);
-    if (nearBody) startMeeting(`💀 DEAD BODY REPORTED (${nearBody.name})!`, getRoomName(nearBody.x, nearBody.y));
+    if (nearBody) {
+      if (isGuest) sendGuestAction({ kind: "report", name: myName, bodyName: nearBody.name, room: getRoomName(nearBody.x, nearBody.y) });
+      else startMeeting(`💀 DEAD BODY REPORTED (${nearBody.name})!`, getRoomName(nearBody.x, nearBody.y));
+    }
   }
 
   function tryKill() {
     if (phase !== "playing") return;
-    const me = actors[0];
-    if (!me.alive || me.role !== "impostor" || killCooldown > 0) return;
-    const target = actors.find((a) => !a.isPlayer && a.alive && Math.hypot(me.x - a.x, me.y - a.y) <= 85);
+    const me = getMe();
+    if (!me || !me.alive || me.role !== "impostor" || killCooldown > 0) return;
+    const target = actors.find((a) => a !== me && a.alive && Math.hypot(me.x - a.x, me.y - a.y) <= 90);
     if (target) {
-      target.alive = false;
-      bodies.push({ x: target.x, y: target.y, color: target.color, name: target.name });
-      me.x = target.x;
-      me.y = target.y;
-      killCooldown = 12;
-      sfx.kill();
-      checkWinConditions();
+      if (isGuest) {
+        killCooldown = 12;
+        sfx.kill();
+        sendGuestAction({ kind: "kill", name: myName, targetId: target.id });
+      } else {
+        target.alive = false;
+        bodies.push({ x: target.x, y: target.y, color: target.color, name: target.name });
+        me.x = target.x;
+        me.y = target.y;
+        killCooldown = 12;
+        sfx.kill();
+        checkWinConditions();
+        broadcastAuState();
+      }
     }
   }
 
   function tryVent() {
     if (phase !== "playing") return;
-    const me = actors[0];
-    if (!me.alive || me.role !== "impostor") return;
+    const me = getMe();
+    if (!me || !me.alive || me.role !== "impostor") return;
     const nearVent = VENTS.find((v) => Math.hypot(me.x - v.x, me.y - v.y) <= 55);
     if (nearVent) {
       const dest = VENTS.find((v) => v.id === nearVent.to);
@@ -813,12 +954,19 @@ export function startAmongUs({ onBackToMenu }) {
 
   function trySabotage() {
     if (phase !== "playing") return;
-    const me = actors[0];
-    if (!me.alive || me.role !== "impostor" || sabCooldown > 0) return;
-    lightsSabotaged = true;
-    sabCooldown = 20;
-    sfx.bossRoar();
-    renderTaskHud();
+    const me = getMe();
+    if (!me || !me.alive || me.role !== "impostor" || sabCooldown > 0) return;
+    if (isGuest) {
+      sabCooldown = 20;
+      sfx.bossRoar();
+      sendGuestAction({ kind: "sabotage", name: myName });
+    } else {
+      lightsSabotaged = true;
+      sabCooldown = 20;
+      sfx.bossRoar();
+      renderTaskHud();
+      broadcastAuState();
+    }
   }
 
   useBtn.onclick = tryUse;
@@ -851,12 +999,219 @@ export function startAmongUs({ onBackToMenu }) {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", onResize);
 
+  function applyRemoteAuState(st) {
+    if (!st || !Array.isArray(st.actors) || st.actors.length === 0) return;
+    const prevPhase = phase;
+    const prevMe = actors[myIdx];
+    const oldX = prevMe ? prevMe.x : null;
+    const oldY = prevMe ? prevMe.y : null;
+
+    actors = st.actors.map((a) => ({
+      ...a,
+      isPlayer: a.name === myName,
+      targetX: a.x,
+      targetY: a.y,
+    }));
+    const foundIdx = actors.findIndex((a) => a.name === myName);
+    myIdx = foundIdx !== -1 ? foundIdx : 0;
+    if (prevPhase === "playing" && st.phase === "playing" && oldX !== null && actors[myIdx]) {
+      actors[myIdx].x = oldX;
+      actors[myIdx].y = oldY;
+    }
+
+    bodies = Array.isArray(st.bodies) ? st.bodies : [];
+    lightsSabotaged = Boolean(st.lightsSabotaged);
+    completedTasks = Number(st.completedTasks) || 0;
+    totalCrewTasks = Number(st.totalCrewTasks) || 36;
+
+    const me = getMe();
+    if (me) {
+      const isImp = me.role === "impostor";
+      roleBadgeEl.textContent = isImp ? "🔪 IMPOSTOR" : "👨‍🚀 CREWMATE";
+      roleBadgeEl.style.color = isImp ? "#ff7b72" : "#58a6ff";
+      killBtn.classList.toggle("hidden", !isImp);
+      ventBtn.classList.toggle("hidden", !isImp);
+      sabBtn.classList.toggle("hidden", !isImp);
+    }
+
+    if (prevPhase === "lobby" && st.phase !== "lobby") {
+      lobbyEl.classList.add("hidden");
+      hudEl.classList.remove("hidden");
+      actionsEl.classList.remove("hidden");
+      const shuffledTasks = [...TASK_SPOTS].sort(() => Math.random() - 0.5).slice(0, 5);
+      myTasks = shuffledTasks.map((t) => ({ ...t, done: false }));
+    }
+
+    if (st.phase === "playing") {
+      meetingEl.classList.add("hidden");
+      gameoverEl.classList.add("hidden");
+      if (prevPhase !== "playing") {
+        killCooldown = 10;
+        emergencyCooldown = 22;
+      }
+    } else if (st.phase === "meeting") {
+      if (prevPhase !== "meeting") {
+        sfx.bossRoar();
+        document.getElementById("au-meet-title").textContent = st.meetTitle || "MEETING";
+        const chatEl = document.getElementById("au-meet-chat");
+        chatEl.innerHTML = "";
+        lastAppliedChatLen = 0;
+        const voteGrid = document.getElementById("au-vote-grid");
+        voteGrid.innerHTML = "";
+        for (const a of actors) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.disabled = !a.alive || !me.alive;
+          btn.style.cssText = `padding:8px 10px;border-radius:8px;border:1px solid ${a.alive ? a.color : "#30363d"};background:#161b22;color:#e6edf3;cursor:${a.alive ? "pointer" : "not-allowed"};opacity:${a.alive ? 1 : 0.4};text-align:left;font-size:12px;font-weight:700;`;
+          btn.textContent = `${a.alive ? "●" : "💀"} ${a.name}`;
+          btn.onclick = () => {
+            sendGuestAction({ kind: "vote", name: myName, targetId: a.id });
+            voteGrid.querySelectorAll("button").forEach((b) => (b.disabled = true));
+            document.getElementById("au-skip-vote").disabled = true;
+            appendMeetChat("System", "#79c0ff", `You voted for ${a.name}.`);
+          };
+          voteGrid.appendChild(btn);
+        }
+        const skipBtn = document.getElementById("au-skip-vote");
+        skipBtn.disabled = !me.alive;
+        skipBtn.textContent = "SKIP VOTE";
+        skipBtn.style.background = "";
+        skipBtn.onclick = () => {
+          sendGuestAction({ kind: "vote", name: myName, targetId: null });
+          voteGrid.querySelectorAll("button").forEach((b) => (b.disabled = true));
+          skipBtn.disabled = true;
+          appendMeetChat("System", "#79c0ff", "You skipped vote.");
+        };
+        const chatInput = document.getElementById("au-chat-input");
+        const chatSend = document.getElementById("au-chat-send");
+        if (chatInput) {
+          chatInput.value = "";
+          chatInput.onkeydown = (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              const txt = chatInput.value.trim();
+              if (!txt) return;
+              chatInput.value = "";
+              sendGuestAction({ kind: "chat", name: myName, text: txt });
+            }
+          };
+        }
+        if (chatSend && chatInput) {
+          chatSend.onclick = () => {
+            const txt = chatInput.value.trim();
+            if (!txt) return;
+            chatInput.value = "";
+            sendGuestAction({ kind: "chat", name: myName, text: txt });
+          };
+        }
+        meetingEl.classList.remove("hidden");
+      }
+      const logArr = Array.isArray(st.meetChatLog) ? st.meetChatLog : [];
+      for (let i = lastAppliedChatLen; i < logArr.length; i++) {
+        appendMeetChat(logArr[i].sender, logArr[i].color, logArr[i].text);
+      }
+      lastAppliedChatLen = logArr.length;
+    } else if (st.phase === "ended" && st.endInfo) {
+      meetingEl.classList.add("hidden");
+      const iWon = me && me.role === st.endInfo.winner;
+      const titleEl = document.getElementById("au-end-title");
+      const subEl = document.getElementById("au-end-sub");
+      titleEl.textContent = iWon ? "🏆 VICTORY!" : "💀 DEFEAT!";
+      titleEl.style.color = iWon ? "#56d364" : "#ff7b72";
+      subEl.textContent = `${st.endInfo.reason} (Impostor was ${st.endInfo.impName})`;
+      gameoverEl.classList.remove("hidden");
+    }
+
+    phase = st.phase;
+    renderTaskHud();
+  }
+
+  function processAuAction(act) {
+    if (!act || isGuest) return;
+    const actor = actors.find((a) => a.name === act.name);
+    if (!actor) return;
+    if (act.kind === "move" && phase === "playing" && actor.alive) {
+      actor.x = act.x;
+      actor.y = act.y;
+      actor.lastRoom = getRoomName(act.x, act.y);
+    } else if (act.kind === "kill" && phase === "playing" && actor.alive && actor.role === "impostor") {
+      const target = actors.find((a) => a.id === act.targetId && a.alive);
+      if (target && Math.hypot(actor.x - target.x, actor.y - target.y) <= 130) {
+        target.alive = false;
+        bodies.push({ x: target.x, y: target.y, color: target.color, name: target.name });
+        sfx.kill();
+        checkWinConditions();
+        broadcastAuState();
+      }
+    } else if (act.kind === "report" && phase === "playing" && actor.alive) {
+      startMeeting(`💀 DEAD BODY REPORTED (${act.bodyName || "Body"})!`, act.room || null);
+    } else if (act.kind === "meeting" && phase === "playing" && actor.alive) {
+      startMeeting(`🚨 EMERGENCY MEETING (${actor.name})!`);
+    } else if (act.kind === "sabotage" && phase === "playing" && actor.alive && actor.role === "impostor") {
+      lightsSabotaged = true;
+      sfx.bossRoar();
+      renderTaskHud();
+      broadcastAuState();
+    } else if (act.kind === "fix_lights" && phase === "playing" && actor.alive) {
+      lightsSabotaged = false;
+      renderTaskHud();
+      broadcastAuState();
+    } else if (act.kind === "task" && phase === "playing") {
+      completedTasks = Math.min(totalCrewTasks, completedTasks + 1);
+      renderTaskHud();
+      checkWinConditions();
+      broadcastAuState();
+    } else if (act.kind === "chat" && phase === "meeting" && act.text) {
+      meetChatLog.push({ sender: actor.name, color: actor.color, text: act.text });
+      appendMeetChat(actor.name, actor.color, act.text);
+      broadcastAuState();
+    } else if (act.kind === "vote" && phase === "meeting" && actor.alive) {
+      remoteVotes.set(actor.id, act.targetId);
+      const tName = act.targetId === null ? "Skip" : (actors.find((a) => a.id === act.targetId)?.name || "?");
+      const msg = `${actor.name} locked in their vote (${tName}).`;
+      meetChatLog.push({ sender: "Vote", color: "#79c0ff", text: msg });
+      appendMeetChat("Vote", "#79c0ff", msg);
+      broadcastAuState();
+    }
+  }
+
+  if (auChan) {
+    auChan.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg) return;
+      if (msg.type === "au_state" && isGuest) applyRemoteAuState(msg.state);
+      else if (msg.type === "au_act" && !isGuest) processAuAction(msg.act);
+    };
+  }
+
+  let auSyncTimer = null;
+  if (roomCtx) {
+    auSyncTimer = setInterval(async () => {
+      if (!running) return;
+      try {
+        const res = await fetch(`/api/room?roomId=${encodeURIComponent(roomCtx.roomId)}${roomCtx.isHost ? "&consume=1" : ""}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (roomCtx.isHost) {
+          if (Array.isArray(data.room?.actions)) {
+            for (const act of data.room.actions) processAuAction(act);
+          }
+          if (phase !== "lobby") broadcastAuState();
+        } else if (isGuest && data.room?.state?.auState) {
+          applyRemoteAuState(data.room.state.auState);
+        }
+      } catch {}
+    }, 280);
+  }
+
   let cleanedUp = false;
   function cleanup(silent = false) {
     if (cleanedUp) return;
     cleanedUp = true;
     running = false;
     amongSync.destroy();
+    if (auSyncTimer) clearInterval(auSyncTimer);
+    if (auChan) auChan.close();
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);
@@ -886,10 +1241,10 @@ export function startAmongUs({ onBackToMenu }) {
       sabBtn.textContent = sabCooldown > 0 ? `[Q] SABOTAGE (${Math.ceil(sabCooldown)}s)` : "[Q] SABOTAGE";
 
       // Player Movement
-      const me = actors[0];
+      const me = getMe();
       const dx = (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0);
       const dy = (keys["s"] || keys["arrowdown"] ? 1 : 0) - (keys["w"] || keys["arrowup"] ? 1 : 0);
-      if (dx || dy) {
+      if (me && (dx || dy)) {
         const l = Math.hypot(dx, dy);
         const spd = 230 * dt;
         const nx = me.x + (dx / l) * spd;
@@ -897,6 +1252,7 @@ export function startAmongUs({ onBackToMenu }) {
         if (isInsideWalkable(nx, me.y)) me.x = nx;
         if (isInsideWalkable(me.x, ny)) me.y = ny;
         me.lastRoom = getRoomName(me.x, me.y);
+        if (isGuest) sendGuestAction({ kind: "move", name: myName, x: me.x, y: me.y });
       }
 
       // Track real sightings between nearby actors every 0.8s
@@ -920,7 +1276,7 @@ export function startAmongUs({ onBackToMenu }) {
 
       // AI Crewmates & Impostor (BFS Room-Graph Pathfinding + Body Reporting!)
       for (const a of actors) {
-        if (a.isPlayer || !a.alive) continue;
+        if (isGuest || a.isPlayer || a.isRemote || !a.alive) continue;
         if (!a.waypoints) a.waypoints = [];
         if (a.waypoints.length === 0) {
           a.waitTimer -= dt;
@@ -1083,8 +1439,9 @@ export function startAmongUs({ onBackToMenu }) {
         ctx.fillText(a.name, a.x, a.y - 22);
       }
 
-      // Remote Party Players
+      // Remote Party Players (fallback only if not already in host-synced actors)
       for (const rp of amongSync.getRemotePlayers()) {
+        if (actors.some((a) => a.name === rp.name)) continue;
         if (rp.alive === false || typeof rp.x !== "number" || typeof rp.y !== "number") continue;
         ctx.fillStyle = rp.color || "#38bdf8";
         ctx.beginPath();
